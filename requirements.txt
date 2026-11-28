@@ -2,6 +2,7 @@
 torch
 torchvision
 segment-anything
+sam2
 streamlit
 streamlit-image-coordinates
 opencv-python-headless

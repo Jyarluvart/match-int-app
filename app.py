@@ -33,7 +33,8 @@ import cv2  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
 import matplotlib.pyplot as plt  # noqa: E402
 import torch  # noqa: E402
-from segment_anything import SamPredictor, sam_model_registry  # noqa: E402
+from sam2.build_sam import build_sam2  # noqa: E402
+from sam2.sam2_image_predictor import SAM2ImagePredictor  # noqa: E402
 from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E402
 
 import match_core as core  # noqa: E402
@@ -41,41 +42,15 @@ import match_core as core  # noqa: E402
 torch.set_num_threads(max(1, min(4, os.cpu_count() or 2)))
 
 
-def _patch_low_memory_attention():
-    """Run SAM's image-encoder attention one head at a time.
-
-    The 4 global-attention blocks of ViT-B build a 12 x 4096 x 4096 matrix (~800 MB).
-    Looping over heads gives identical numbers with ~1/12 of that peak memory,
-    which keeps the app under the cloud RAM limit.
-    """
-    from segment_anything.modeling import image_encoder as ie
-
-    def forward(self, x):
-        B, H, W, _ = x.shape
-        qkv = self.qkv(x).reshape(B, H * W, 3, self.num_heads, -1).permute(2, 0, 3, 1, 4)
-        q, k, v = qkv.reshape(3, B * self.num_heads, H * W, -1).unbind(0)
-        outs = []
-        for i in range(q.shape[0]):
-            qi, ki, vi = q[i:i + 1], k[i:i + 1], v[i:i + 1]
-            attn = (qi * self.scale) @ ki.transpose(-2, -1)
-            if self.use_rel_pos:
-                attn = ie.add_decomposed_rel_pos(attn, qi, self.rel_pos_h, self.rel_pos_w, (H, W), (H, W))
-            outs.append(attn.softmax(dim=-1) @ vi)
-            del attn
-        out = torch.cat(outs, dim=0)
-        out = out.view(B, self.num_heads, H, W, -1).permute(0, 2, 3, 1, 4).reshape(B, H, W, -1)
-        return self.proj(out)
-
-    ie.Attention.forward = forward
-
-
-_patch_low_memory_attention()
 
 APP_DIR = Path(__file__).resolve().parent
-CKPT_PATH = APP_DIR / "weights" / "sam_vit_b_01ec64.pth"
-CKPT_BYTES = 375_042_383
+# SAM 2.1 (Meta, Sept 2024) - Hiera-Tiny image predictor
+SAM_NAME = "SAM 2.1 Hiera-T"
+SAM_CONFIG = "configs/sam2.1/sam2.1_hiera_t.yaml"
+CKPT_PATH = APP_DIR / "weights" / "sam2.1_hiera_tiny.pt"
+CKPT_BYTES = 156_008_466
 CKPT_URLS = [
-    "https://dl.fbaipublicfiles.com/segment_anything/sam_vit_b_01ec64.pth",
+    "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt",
 ]
 MAX_SIDE = 1024           # every photo is resized to this before analysis
 REF_W_MM, REF_H_MM = 200, 50  # reference brick size (same defaults as the workbench)
@@ -114,7 +89,7 @@ def ensure_checkpoint():
     try:
         from huggingface_hub import hf_hub_download
 
-        path = hf_hub_download("ybelkada/segment-anything", "checkpoints/sam_vit_b_01ec64.pth")
+        path = hf_hub_download("facebook/sam2.1-hiera-tiny", "sam2.1_hiera_tiny.pt")
         return Path(path)
     except Exception as err:
         errors.append(f"huggingface: {err}")
@@ -124,9 +99,9 @@ def ensure_checkpoint():
 @st.cache_resource(show_spinner=False)
 def load_sam():
     ckpt = ensure_checkpoint()
-    sam = sam_model_registry["vit_b"](checkpoint=str(ckpt))
-    sam.to("cpu").eval()
-    return sam
+    model = build_sam2(SAM_CONFIG, str(ckpt), device="cpu")
+    model.eval()
+    return model
 
 
 @st.cache_data(show_spinner=False)
@@ -153,24 +128,21 @@ def prepare_image(raw_bytes):
 
 
 def compute_embedding(img):
-    sam = load_sam()
+    """Run the SAM 2.1 image encoder once per photo; taps only run the light mask decoder."""
+    model = load_sam()
     with model_lock():
-        predictor = SamPredictor(sam)
+        predictor = SAM2ImagePredictor(model)
         with torch.inference_mode():
             predictor.set_image(img)
-        return {
-            "features": predictor.features.detach().clone(),
-            "original_size": predictor.original_size,
-            "input_size": predictor.input_size,
-        }
+        return {"features": predictor._features, "orig_hw": predictor._orig_hw}
 
 
 def predictor_from_embedding(emb):
-    predictor = SamPredictor(load_sam())
-    predictor.features = emb["features"]
-    predictor.original_size = emb["original_size"]
-    predictor.input_size = emb["input_size"]
-    predictor.is_image_set = True
+    predictor = SAM2ImagePredictor(load_sam())
+    predictor._features = emb["features"]
+    predictor._orig_hw = emb["orig_hw"]
+    predictor._is_image_set = True
+    predictor._is_batch = False
     return predictor
 
 
@@ -180,7 +152,7 @@ def predict_masks(emb, points):
     labels = np.ones(len(points), dtype=np.int32)
     with torch.inference_mode():
         masks, scores, _ = predictor.predict(point_coords=coords, point_labels=labels, multimask_output=True)
-    return [(m.astype(np.uint8) * 255) for m in masks], [float(s) for s in scores]
+    return [((m > 0).astype(np.uint8) * 255) for m in masks], [float(s) for s in scores]
 
 
 def bbox_of(mask):
@@ -191,17 +163,21 @@ def bbox_of(mask):
 
 
 def order_damage(masks, scores):
-    """Prefer the largest confident mask (a damaged patch, not a tiny fragment),
-    but never one that covers most of the photo."""
-    best = max(scores)
+    """Pick a damaged patch, not a fragment and not the whole wall.
+
+    Among masks covering 1-30% of the photo, take the most confident one; if SAM is unsure
+    about all of them (score < 0.3), take the largest of those instead."""
     total = masks[0].size
-
-    def key(i):
-        area = float((masks[i] > 0).sum()) / total
-        ok = scores[i] >= 0.6 * best and area < 0.25
-        return (0 if ok else 1, -area)
-
-    return sorted(range(len(masks)), key=key)
+    areas = [float((m > 0).sum()) / total for m in masks]
+    cand = [i for i in range(len(masks)) if 0.01 <= areas[i] <= 0.30]
+    if not cand:
+        return sorted(range(len(masks)), key=lambda i: scores[i], reverse=True)
+    if max(scores[i] for i in cand) >= 0.3:
+        first = max(cand, key=lambda i: scores[i])
+    else:
+        first = max(cand, key=lambda i: areas[i])
+    rest = sorted((i for i in range(len(masks)) if i != first), key=lambda i: scores[i], reverse=True)
+    return [first] + rest
 
 
 def order_brick(masks, scores):
@@ -803,7 +779,7 @@ st.markdown(
         </div>
     </div>
     <div class="match-quickbar">
-        <div class="match-card"><b>Damage Area</b><span>Tap-to-segment SAM repair mask from a phone photo.</span></div>
+        <div class="match-card"><b>Damage Area</b><span>Tap-to-segment SAM 2.1 repair mask from a phone photo.</span></div>
         <div class="match-card"><b>Missing Material</b><span>Geometry-aware module count and quantity schedule.</span></div>
         <div class="match-card"><b>Material Match</b><span>Compatibility ranking from scale, rhythm, visual fit, and conservation logic.</span></div>
         <div class="match-card"><b>Export Evidence</b><span>Images and CSV schedules for review, plus AR on site.</span></div>
