@@ -1,0 +1,4 @@
+weights/*.pth
+weights/*.part
+outputs_interactive/
+__pycache__/

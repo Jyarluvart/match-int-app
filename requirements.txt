@@ -1,0 +1,13 @@
+--extra-index-url https://download.pytorch.org/whl/cpu
+torch
+torchvision
+segment-anything
+streamlit
+streamlit-image-coordinates
+opencv-python-headless
+numpy
+pandas
+matplotlib
+Pillow
+pillow-heif
+huggingface_hub
