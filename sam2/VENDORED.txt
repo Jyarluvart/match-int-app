@@ -1,0 +1,2 @@
+sam2/ is vendored from https://github.com/facebookresearch/sam2 (v1.1.0, Apache License 2.0, Copyright (c) Meta Platforms, Inc.).
+It is included as source because the PyPI sdist needs torch at build time, which fails on Streamlit Cloud.
