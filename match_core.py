@@ -1408,9 +1408,12 @@ def estimate_mortar_rhythm(img, masks, hole_index, brick_index, reference_bboxes
     mortar_likelihood = (1.0 - saturation) * 0.55 + value * 0.45
     projection = smooth_1d(mortar_likelihood.mean(axis=1), window=max(7, brick_h // 5))
 
-    min_distance = max(8, int(brick_h * 0.55))
+    # A mortar joint repeats once per course (brick body + joint), so peaks closer than ~0.8 of a
+    # brick height are texture noise; peaks at the band edges are cut-off artefacts.
+    min_distance = max(8, int(brick_h * 0.8))
+    edge = max(2, brick_h // 6)
     candidates = []
-    for i in range(1, len(projection) - 1):
+    for i in range(edge, len(projection) - edge):
         if projection[i] >= projection[i - 1] and projection[i] >= projection[i + 1]:
             candidates.append((float(projection[i]), i))
     candidates = sorted(candidates, reverse=True)

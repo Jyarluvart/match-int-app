@@ -790,14 +790,32 @@ st.markdown(
 )
 
 # ---------------------------------------------------------------- sidebar settings
+GRID_DEFAULTS = {"g_threshold": 0.50, "g_mortar_x": 0.08, "g_mortar_y": 0.18, "g_offset_x": 0, "g_offset_y": 0}
+# Settings calibrated on the demo wall (Song Wat): reproduce the 12-brick repair grid from the lab study.
+DEMO_GRID = {"g_threshold": 0.30, "g_mortar_x": 0.08, "g_mortar_y": 0.12, "g_offset_x": 48, "g_offset_y": -16}
+
+
+def own_photo():
+    if st.session_state.get("use_demo"):
+        st.session_state["use_demo"] = False
+        st.session_state.update(GRID_DEFAULTS)
+
+
+def use_demo_wall():
+    st.session_state["use_demo"] = True
+    st.session_state.update(DEMO_GRID)
+
+
 with st.sidebar:
     st.subheader("Brick grid")
     bond = st.selectbox("Brick bond pattern", core.BOND_PATTERNS[:7], index=0)
-    threshold = st.slider("Overlap threshold", 0.10, 0.95, 0.50, 0.05)
-    mortar_x = st.slider("Mortar X ratio", 0.0, 0.30, 0.08, 0.01)
-    mortar_y = st.slider("Mortar Y ratio", 0.0, 0.50, 0.18, 0.01)
-    offset_x = st.slider("Grid offset X px", -100, 100, 0, 1)
-    offset_y = st.slider("Grid offset Y px", -60, 60, 0, 1)
+    for _k, _v in GRID_DEFAULTS.items():
+        st.session_state.setdefault(_k, _v)
+    threshold = st.slider("Overlap threshold", 0.10, 0.95, step=0.05, key="g_threshold")
+    mortar_x = st.slider("Mortar X ratio", 0.0, 0.30, step=0.01, key="g_mortar_x")
+    mortar_y = st.slider("Mortar Y ratio", 0.0, 0.50, step=0.01, key="g_mortar_y")
+    offset_x = st.slider("Grid offset X px", -100, 100, step=1, key="g_offset_x")
+    offset_y = st.slider("Grid offset Y px", -60, 60, step=1, key="g_offset_y")
     st.subheader("Visualization")
     style_label = st.radio("Visualization style", list(VIS_STYLES), index=0)
     layout_mode = st.selectbox("Grid mode", GRID_MODES, index=0)
@@ -852,10 +870,10 @@ img = None
 with tab_capture:
     st.subheader("Capture the wall")
     st.markdown('<div class="match-section-note">บนมือถือ แตะ <b>Upload</b> แล้วเลือก <b>ถ่ายภาพ / Take Photo</b> · On a phone, tap Upload and choose Take Photo.</div>', unsafe_allow_html=True)
-    photo = st.file_uploader("Upload wall image", type=["jpg", "jpeg", "png", "webp", "heic"])
+    photo = st.file_uploader("Upload wall image", type=["jpg", "jpeg", "png", "webp", "heic"], on_change=own_photo)
     demo_path = Path(core.DEFAULT_IMAGE)
-    if photo is None and demo_path.exists() and st.button("หรือใช้ภาพตัวอย่าง (Use demo wall)"):
-        st.session_state["use_demo"] = True
+    if photo is None and demo_path.exists():
+        st.button("หรือใช้ภาพตัวอย่าง (Use demo wall)", on_click=use_demo_wall)
     raw = None
     if photo is not None:
         raw = photo.getvalue()
