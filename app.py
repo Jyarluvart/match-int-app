@@ -718,7 +718,7 @@ NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐท�
 img = None
 with tab_capture:
     st.subheader("Capture the wall")
-    st.markdown('<div class="match-section-note">บนมือถือ แตะ <b>Browse files</b> แล้วเลือก <b>ถ่ายภาพ / Take Photo</b> · On a phone, tap Browse files and choose Take Photo.</div>', unsafe_allow_html=True)
+    st.markdown('<div class="match-section-note">บนมือถือ แตะ <b>Upload</b> แล้วเลือก <b>ถ่ายภาพ / Take Photo</b> · On a phone, tap Upload and choose Take Photo.</div>', unsafe_allow_html=True)
     photo = st.file_uploader("Upload wall image", type=["jpg", "jpeg", "png", "webp", "heic"])
     demo_path = Path(core.DEFAULT_IMAGE)
     if photo is None and demo_path.exists() and st.button("หรือใช้ภาพตัวอย่าง (Use demo wall)"):
