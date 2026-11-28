@@ -325,9 +325,9 @@ def labour_for(row):
     return (0, "สืบราคา (no CGD rate)")
 
 
-def material_price_for(row):
+def material_price_for(row, use_custom=True):
     key = str(row.get("material_key", ""))
-    custom = st.session_state.get("custom_prices", {}).get(key)
+    custom = st.session_state.get("custom_prices", {}).get(key) if use_custom else None
     if custom is not None:
         return float(custom), "ราคาที่ผู้ใช้กรอก"
     if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"}:
@@ -335,7 +335,30 @@ def material_price_for(row):
     return 0.0, "สืบราคา"
 
 
+# Factor F งานก่อสร้างอาคาร, กรมบัญชีกลาง ว481: เงินล่วงหน้า 0%, ประกันผลงาน 0%, ดอกเบี้ย 6%/ปี, VAT 7%
+FACTOR_F_TABLE = [  # (ค่างานต้นทุน ล้านบาท, Factor ไม่รวม VAT, Factor F รวม VAT)
+    (0.5, 1.2218, 1.3073), (1, 1.2196, 1.3049), (2, 1.2182, 1.3034), (5, 1.2152, 1.3002),
+    (10, 1.2096, 1.2942), (15, 1.1700, 1.2519), (20, 1.1698, 1.2516), (25, 1.1446, 1.2247),
+    (30, 1.1368, 1.2163), (40, 1.1364, 1.2159), (50, 1.1363, 1.2158), (60, 1.1262, 1.2050),
+    (100, 1.1258, 1.2046), (200, 1.1226, 1.2011), (300, 1.1169, 1.1950), (500, 1.1060, 1.1834),
+]
+
+
+def factor_f(cost_baht, with_vat=True):
+    """Interpolate Factor F by direct cost (CGD rule: proportional between brackets)."""
+    m = max(0.0, float(cost_baht)) / 1_000_000.0
+    col = 2 if with_vat else 1
+    if m <= FACTOR_F_TABLE[0][0]:
+        return FACTOR_F_TABLE[0][col]
+    for lo, hi in zip(FACTOR_F_TABLE, FACTOR_F_TABLE[1:]):
+        if m <= hi[0]:
+            t = (m - lo[0]) / (hi[0] - lo[0])
+            return lo[col] + t * (hi[col] - lo[col])
+    return 1.1787 if with_vat else 1.1016
+
+
 def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
+    """Rows in the ปร.4 layout: รายการ, จำนวน, หน่วย, ค่าวัสดุ/หน่วย, ค่าแรง/หน่วย, หมายเหตุ."""
     import pandas as pd
 
     procedural = str(row.get("mode", "")) == "procedural_fill" or int(pieces) == 0
@@ -343,16 +366,26 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
     lab, lab_name = labour_for(row)
     lines = []
     if procedural:
-        lines.append(["วัสดุซ่อม: " + str(row["label"]), round(area_m2, 3), "ตร.ม.", price, 0.0, price_src])
+        lines.append([f"วัสดุซ่อม {row['label']}", round(area_m2, 3), "ตร.ม.", price, 0.0, price_src])
     else:
         qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
-        lines.append([f"วัสดุซ่อม: {row['label']} (+{waste_pct:.0f}% เผื่อเสีย)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
-    is_masonry = lab_name == LABOUR["masonry"][1] or procedural
-    if is_masonry:
-        bags = round(area_m2 * mortar_bags_m2, 2)
-        lines.append(["ปูนซีเมนต์ผสม งานก่อ/ฉาบ 50 กก.", bags, "ถุง", CEMENT_BAG_PRICE, 0.0, "สนค. เฉลี่ยทั้งประเทศ"])
-    lines.append([f"ค่าแรง: {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab), "กรมบัญชีกลาง ว 480"])
-    return pd.DataFrame(lines, columns=["รายการ", "จำนวน", "หน่วย", "ค่าวัสดุ/หน่วย", "ค่าแรง/หน่วย", "แหล่งราคา"])
+        lines.append([f"วัสดุซ่อม {row['label']} (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
+    if lab_name == LABOUR["masonry"][1] or procedural:
+        lines.append(["ปูนซีเมนต์ผสม งานก่อ/ฉาบ (50 กก.)", round(area_m2 * mortar_bags_m2, 2), "ถุง",
+                      CEMENT_BAG_PRICE, 0.0, "สนค. เฉลี่ยทั้งประเทศ"])
+    lines.append([f"ค่าแรง {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab),
+                  "กรมบัญชีกลาง ว 480" if lab else "สืบราคา"])
+    df = pd.DataFrame(lines, columns=["รายการ", "จำนวน", "หน่วย", "ค่าวัสดุ/หน่วย", "ค่าแรง/หน่วย", "หมายเหตุ"])
+    df.insert(0, "ลำดับ", range(1, len(df) + 1))
+    return df
+
+
+def boq_amounts(df):
+    df = df.copy()
+    df["ค่าวัสดุ (บาท)"] = df["จำนวน"] * df["ค่าวัสดุ/หน่วย"]
+    df["ค่าแรงงาน (บาท)"] = df["จำนวน"] * df["ค่าแรง/หน่วย"]
+    df["รวมวัสดุ+แรงงาน (บาท)"] = df["ค่าวัสดุ (บาท)"] + df["ค่าแรงงาน (บาท)"]
+    return df
 
 
 # ---------------------------------------------------------------- UI
@@ -969,6 +1002,7 @@ plt.close("all")
 # 04 Compare ---------------------------------------------------------------
 preview = schedule = row = None
 choice = ""
+piece_counts = {}
 with tab_compare:
     st.subheader("Material recommendation and infill")
     if not ready:
@@ -1004,7 +1038,8 @@ with tab_compare:
         sheet_items = []
         with st.spinner("Rendering all materials…"):
             for _, r in ranking.iterrows():
-                p_img, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, gal_vis)
+                p_img, p_sch, _ = render_repair(img, damage_mask, brick_mask, grid, r, gal_vis)
+                piece_counts[str(r["material_key"])] = int(len(p_sch))
                 sheet_items.append((f"{int(r['rank'])}. {r['label']}", p_img))
         gcols = st.columns(2)
         for i, (cap, p_img) in enumerate(sheet_items):
@@ -1034,39 +1069,100 @@ with tab_report:
         e5.download_button("Material ranking (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"), f"{stem}_material_ranking.csv", "text/csv")
         st.caption("Ranking is a design aid, not an approval decision.")
 
-        st.markdown(f"#### BOQ ประมาณราคาซ่อม · {choice}")
-        st.caption(PRICE_NOTE + " · แก้ไขจำนวน/ราคาในตารางได้")
+        st.markdown("### BOQ ประมาณราคากลาง (แบบ ปร.4 / ปร.5)")
+        st.caption(PRICE_NOTE + " · Factor F: กรมบัญชีกลาง ว481 (ล่วงหน้า 0%, ประกันผลงาน 0%, ดอกเบี้ย 6%, VAT 7%)")
         b1, b2, b3 = st.columns(3)
         waste_pct = b1.number_input("เผื่อเสีย %", 0.0, 50.0, 5.0, 1.0)
         mortar_bags = b2.number_input("ปูนก่อ ถุง/ตร.ม. (สมมติฐาน)", 0.0, 2.0, MORTAR_BAGS_PER_M2, 0.05)
-        add_vat = b3.checkbox("รวม VAT 7%", value=True)
+        vat_mode = b3.radio("Factor F", ["รวม VAT", "ไม่รวม VAT"], horizontal=True)
+        with_vat = vat_mode == "รวม VAT"
         boq_area = float((damage_mask > 0).sum()) / (
             max(1e-6, float(s["brick_width_px"]) / REF_W_MM) * max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
         ) / 1_000_000.0
+
+        with st.expander("ราคาวัสดุต่อหน่วย (แก้ไขได้ ใช้กับทุกวัสดุ)", expanded=False):
+            import pandas as pd
+            price_rows = []
+            for _, r in ranking.iterrows():
+                pr, src = material_price_for(r)
+                unit = "ตร.ม." if str(r.get("mode", "")) == "procedural_fill" else "ก้อน/แผ่น"
+                price_rows.append({"material_key": r["material_key"], "วัสดุ": r["label"], "หน่วย": unit,
+                                   "ราคา/หน่วย (บาท)": pr, "แหล่ง": src})
+            edited_prices = st.data_editor(
+                pd.DataFrame(price_rows), hide_index=True, width="stretch", key="price_editor",
+                disabled=["material_key", "วัสดุ", "หน่วย", "แหล่ง"], column_config={"material_key": None},
+            )
+            cp = st.session_state.setdefault("custom_prices", {})
+            for _, pr_row in edited_prices.iterrows():
+                k = pr_row["material_key"]
+                default, _ = material_price_for({"material_key": k}, use_custom=False)
+                val = float(pr_row["ราคา/หน่วย (บาท)"] or 0)
+                if val != float(default) or k.startswith("user_"):
+                    cp[k] = val
+                else:
+                    cp.pop(k, None)
+
+        # ปร.4 for the selected material
+        st.markdown(f"#### ปร.4 · {choice}")
         boq_df = build_boq(row, int(len(schedule)), boq_area, float(waste_pct), float(mortar_bags))
         boq_df = st.data_editor(
             boq_df, hide_index=True, width="stretch", key=f"boq_{row['material_key']}",
-            disabled=["รายการ", "หน่วย", "แหล่งราคา"],
-            column_config={
-                "จำนวน": st.column_config.NumberColumn(format="%.2f"),
-                "ค่าวัสดุ/หน่วย": st.column_config.NumberColumn(format="%.2f"),
-                "ค่าแรง/หน่วย": st.column_config.NumberColumn(format="%.2f"),
-            },
+            disabled=["ลำดับ", "รายการ", "หน่วย", "หมายเหตุ"],
+            column_config={c: st.column_config.NumberColumn(format="%.2f") for c in ["จำนวน", "ค่าวัสดุ/หน่วย", "ค่าแรง/หน่วย"]},
         )
-        boq_df["ค่าวัสดุ"] = boq_df["จำนวน"] * boq_df["ค่าวัสดุ/หน่วย"]
-        boq_df["ค่าแรง"] = boq_df["จำนวน"] * boq_df["ค่าแรง/หน่วย"]
-        boq_df["รวม"] = boq_df["ค่าวัสดุ"] + boq_df["ค่าแรง"]
-        subtotal = float(boq_df["รวม"].sum())
-        vat = subtotal * 0.07 if add_vat else 0.0
+        boq_full = boq_amounts(boq_df)
+        direct = float(boq_full["รวมวัสดุ+แรงงาน (บาท)"].sum())
+        ff = factor_f(direct, with_vat)
+        st.dataframe(
+            boq_full[["ลำดับ", "รายการ", "จำนวน", "หน่วย", "ค่าวัสดุ/หน่วย", "ค่าวัสดุ (บาท)",
+                      "ค่าแรง/หน่วย", "ค่าแรงงาน (บาท)", "รวมวัสดุ+แรงงาน (บาท)", "หมายเหตุ"]],
+            hide_index=True, width="stretch",
+        )
+        # ปร.5 summary
         q1, q2, q3, q4 = st.columns(4)
-        q1.metric("ค่าวัสดุ", f"฿{boq_df['ค่าวัสดุ'].sum():,.0f}")
-        q2.metric("ค่าแรง", f"฿{boq_df['ค่าแรง'].sum():,.0f}")
-        q3.metric("VAT", f"฿{vat:,.0f}")
-        q4.metric("รวมทั้งสิ้น", f"฿{subtotal + vat:,.0f}")
-        if (boq_df["ค่าวัสดุ/หน่วย"] == 0).any() and (boq_df["แหล่งราคา"] == "สืบราคา").any():
-            st.warning("วัสดุนี้ยังไม่มีราคากลางในฐานข้อมูล สนค. กรุณากรอกราคาที่สืบได้ในช่อง ค่าวัสดุ/หน่วย")
-        st.download_button("BOQ (CSV)", boq_df.to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_BOQ.csv", "text/csv")
-        st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ไม่รวม Factor F ค่าสกัด/รื้อ และค่านั่งร้าน · Preliminary estimate only.")
+        q1.metric("ค่าวัสดุ", f"฿{boq_full['ค่าวัสดุ (บาท)'].sum():,.2f}")
+        q2.metric("ค่าแรงงาน", f"฿{boq_full['ค่าแรงงาน (บาท)'].sum():,.2f}")
+        q3.metric("ค่างานต้นทุน × Factor F", f"{ff:.4f}")
+        q4.metric("ราคากลาง (ปร.5)", f"฿{direct * ff:,.2f}")
+        if (boq_full["หมายเหตุ"] == "สืบราคา").any():
+            st.warning("มีรายการที่ยังไม่มีราคากลาง (สืบราคา) — กรอกราคาที่สืบได้ในตารางด้านบน")
+        st.download_button("ปร.4 / ปร.5 (CSV)", pd.concat([
+            boq_full,
+            pd.DataFrame([{"รายการ": "รวมค่างานต้นทุน", "รวมวัสดุ+แรงงาน (บาท)": direct},
+                          {"รายการ": f"Factor F ({vat_mode})", "รวมวัสดุ+แรงงาน (บาท)": ff},
+                          {"รายการ": "ราคากลาง", "รวมวัสดุ+แรงงาน (บาท)": direct * ff}]),
+        ]).to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_BOQ.csv", "text/csv")
+
+        # Compare all materials
+        st.markdown("#### เปรียบเทียบ BOQ วัสดุทางเลือก (Alternative materials)")
+        comp = []
+        for _, r in ranking.iterrows():
+            key = str(r["material_key"])
+            pcs = piece_counts.get(key)
+            if pcs is None:
+                _, sch_r, _ = render_repair(img, damage_mask, brick_mask, grid, r, vis)
+                pcs = int(len(sch_r))
+            bd = boq_amounts(build_boq(r, pcs, boq_area, float(waste_pct), float(mortar_bags)))
+            d = float(bd["รวมวัสดุ+แรงงาน (บาท)"].sum())
+            f = factor_f(d, with_vat)
+            missing = (bd["หมายเหตุ"] == "สืบราคา").any()
+            comp.append({
+                "อันดับ": int(r["rank"]), "วัสดุ": r["label"], "Score": float(r["compatibility_score"]),
+                "จำนวนชิ้น": None if str(r.get("mode", "")) == "procedural_fill" else pcs, "ค่าวัสดุ": round(float(bd["ค่าวัสดุ (บาท)"].sum()), 2),
+                "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
+                "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
+                "สถานะราคา": "⚠️ สืบราคา" if missing else "✓ ครบ",
+            })
+        comp_df = pd.DataFrame(comp)
+        st.dataframe(comp_df, hide_index=True, width="stretch",
+                     column_config={"Score": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f"),
+                                    "ราคากลาง": st.column_config.NumberColumn(format="฿%.2f")})
+        complete = comp_df[comp_df["สถานะราคา"] == "✓ ครบ"]
+        if len(complete):
+            st.bar_chart(complete.set_index("วัสดุ")["ราคากลาง"], horizontal=True, y_label="ราคากลาง (บาท)")
+        st.download_button("BOQ comparison (CSV)", comp_df.to_csv(index=False).encode("utf-8-sig"),
+                           f"{stem}_BOQ_comparison.csv", "text/csv")
+        st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ยังไม่รวมค่าสกัด/รื้อส่วนเสียหาย ค่านั่งร้าน และค่าขนส่ง · Preliminary estimate only.")
 
 # AR Preview ---------------------------------------------------------------
 with tab_ar:
