@@ -130,8 +130,19 @@ def load_sam():
 
 
 @st.cache_data(show_spinner=False)
-def load_materials():
+def load_base_materials():
     return core.load_materials_table(core.DEFAULT_MATERIALS_CSV, core.DEFAULT_TEXTURE_DIR)
+
+
+def load_materials():
+    """Built-in catalog + materials the user added in this session."""
+    import pandas as pd
+
+    base = load_base_materials()
+    extra = st.session_state.get("custom_materials", [])
+    if not extra:
+        return base
+    return pd.concat([base, pd.DataFrame(extra)], ignore_index=True)
 
 
 # ---------------------------------------------------------------- helpers
@@ -253,7 +264,7 @@ def run_ranking(s):
     ranking = core.compute_material_ranking(
         load_materials(), int(s["brick_width_px"]), int(s["brick_height_px"]), REF_W_MM, REF_H_MM,
     )
-    return ranking[(ranking["width_mm"] > 0) & (ranking["height_mm"] > 0)].reset_index(drop=True)
+    return ranking.reset_index(drop=True)
 
 
 def render_repair(img, damage_mask, brick_mask, grid, row, vis=None):
@@ -277,6 +288,71 @@ def png_bytes(arr):
     buf = io.BytesIO()
     Image.fromarray(np.asarray(arr).astype(np.uint8)).save(buf, format="PNG")
     return buf.getvalue()
+
+
+# ---------------------------------------------------------------- BOQ (Thai reference prices)
+PRICE_NOTE = (
+    "ราคาวัสดุ: สนค. กระทรวงพาณิชย์ เฉลี่ยทั้งประเทศ ส.ค. 2569 (ไม่รวม VAT) · "
+    "ค่าแรง: บัญชีค่าแรงงาน กรมบัญชีกลาง ว 480 (26 มิ.ย. 2569)"
+)
+BRICK_PRICE = 1.89          # อิฐมอญ 7x16x3.5 ซม. บาท/ก้อน (สนค. เฉลี่ยทั้งประเทศ ส.ค. 2569)
+CEMENT_BAG_PRICE = 154.46   # ปูนซีเมนต์ผสม งานก่อ ฉาบ เท มอก.80 50 กก. (3,089.29 บาท/ตัน / 20)
+MORTAR_BAGS_PER_M2 = 0.20   # assumption, editable
+LABOUR = {  # material_key or category -> (บาท/ตร.ม., รายการค่าแรง)
+    "masonry": (124, "ก่ออิฐมอญ ชักร่อง แต่งแนวหน้าเดียว"),
+    "glass_block": (234, "ก่อบล็อคแก้ว 8\"x8\" เซาะร่องโชว์แนว"),
+    "small_tile": (206, "บุกระเบื้องเซรามิก 4\"x4\"–6\"x6\""),
+    "tile": (184, "บุกระเบื้องเซรามิก 12\"x24\" ขึ้นไป"),
+    "porcelain": (196, "บุกระเบื้องแกรนิตโต้ 12\"x24\" ขึ้นไป"),
+    "plaster": (109, "ฉาบปูนผนังภายนอก"),
+}
+
+
+def labour_for(row):
+    key = str(row.get("material_key", ""))
+    cat = str(row.get("category", ""))
+    w = float(row.get("width_mm", 0) or 0)
+    if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"} or cat == "original_material_repair":
+        return LABOUR["masonry"]
+    if key == "glass_block":
+        return LABOUR["glass_block"]
+    if key == "lime_mortar" or str(row.get("mode", "")) == "procedural_fill":
+        return LABOUR["plaster"]
+    if "porcelain" in key:
+        return LABOUR["porcelain"]
+    if cat in {"tile", "contemporary_infill"}:
+        return LABOUR["small_tile"] if 0 < w <= 160 else LABOUR["tile"]
+    return (0, "สืบราคา (no CGD rate)")
+
+
+def material_price_for(row):
+    key = str(row.get("material_key", ""))
+    custom = st.session_state.get("custom_prices", {}).get(key)
+    if custom is not None:
+        return float(custom), "ราคาที่ผู้ใช้กรอก"
+    if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"}:
+        return BRICK_PRICE, "สนค. อิฐมอญ 7x16x3.5 ซม."
+    return 0.0, "สืบราคา"
+
+
+def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
+    import pandas as pd
+
+    procedural = str(row.get("mode", "")) == "procedural_fill" or int(pieces) == 0
+    price, price_src = material_price_for(row)
+    lab, lab_name = labour_for(row)
+    lines = []
+    if procedural:
+        lines.append(["วัสดุซ่อม: " + str(row["label"]), round(area_m2, 3), "ตร.ม.", price, 0.0, price_src])
+    else:
+        qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
+        lines.append([f"วัสดุซ่อม: {row['label']} (+{waste_pct:.0f}% เผื่อเสีย)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
+    is_masonry = lab_name == LABOUR["masonry"][1] or procedural
+    if is_masonry:
+        bags = round(area_m2 * mortar_bags_m2, 2)
+        lines.append(["ปูนซีเมนต์ผสม งานก่อ/ฉาบ 50 กก.", bags, "ถุง", CEMENT_BAG_PRICE, 0.0, "สนค. เฉลี่ยทั้งประเทศ"])
+    lines.append([f"ค่าแรง: {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab), "กรมบัญชีกลาง ว 480"])
+    return pd.DataFrame(lines, columns=["รายการ", "จำนวน", "หน่วย", "ค่าวัสดุ/หน่วย", "ค่าแรง/หน่วย", "แหล่งราคา"])
 
 
 # ---------------------------------------------------------------- UI
@@ -702,6 +778,33 @@ with st.sidebar:
     blend_mode = st.selectbox("Blend mode", BLEND_MODES, index=0)
     full_threshold = st.slider("Full tile coverage", 0.70, 1.00, 0.95, 0.01)
     feather = st.slider("Feather px", 1, 25, 9, 1)
+    st.subheader("Material catalog")
+    with st.expander("Add material to catalog", expanded=False):
+        st.caption("อัปโหลดภาพวัสดุ + ขนาดจริง + ราคา เพื่อเพิ่มเป็นทางเลือก (เฉพาะ session นี้)")
+        with st.form("add_material", clear_on_submit=True):
+            new_label = st.text_input("ชื่อวัสดุ (Label)")
+            cw, ch = st.columns(2)
+            new_w = cw.number_input("กว้าง mm", 10.0, 2000.0, 200.0, 5.0)
+            new_h = ch.number_input("สูง mm", 10.0, 2000.0, 50.0, 5.0)
+            new_cat = st.selectbox("ประเภท", ["masonry_substitute", "tile", "contemporary_infill", "compatible_repair"])
+            new_price = st.number_input("ราคา บาท/ชิ้น (ถ้ามี)", 0.0, 100000.0, 0.0, 0.5)
+            new_tex = st.file_uploader("Texture image", type=["jpg", "jpeg", "png", "webp"])
+            if st.form_submit_button("Add material") and new_label and new_tex is not None:
+                tex_dir = Path("/tmp/match_custom_textures")
+                tex_dir.mkdir(parents=True, exist_ok=True)
+                key = "user_" + core.normalize_texture_name(new_label)
+                tex_path = tex_dir / f"{key}{Path(new_tex.name).suffix.lower() or '.png'}"
+                tex_path.write_bytes(new_tex.getvalue())
+                st.session_state.setdefault("custom_materials", []).append({
+                    "material_key": key, "label": new_label, "source": "user_catalog", "category": new_cat,
+                    "mode": "texture_tile", "width_mm": float(new_w), "height_mm": float(new_h),
+                    "texture_file": tex_path.name, "resolved_texture": str(tex_path),
+                })
+                if new_price > 0:
+                    st.session_state.setdefault("custom_prices", {})[key] = float(new_price)
+                st.success(f"Added {new_label}")
+        for m in st.session_state.get("custom_materials", []):
+            st.caption(f"• {m['label']} ({m['width_mm']:.0f}×{m['height_mm']:.0f} mm)")
 est = {"bond": bond, "threshold": float(threshold), "mortar_x": float(mortar_x), "mortar_y": float(mortar_y),
        "offset_x": int(offset_x), "offset_y": int(offset_y)}
 vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "style": VIS_STYLES[style_label],
@@ -920,6 +1023,40 @@ with tab_report:
         e4.download_button("Module schedule (CSV)", schedule.to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_module_schedule.csv", "text/csv")
         e5.download_button("Material ranking (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"), f"{stem}_material_ranking.csv", "text/csv")
         st.caption("Ranking is a design aid, not an approval decision.")
+
+        st.markdown(f"#### BOQ ประมาณราคาซ่อม · {choice}")
+        st.caption(PRICE_NOTE + " · แก้ไขจำนวน/ราคาในตารางได้")
+        b1, b2, b3 = st.columns(3)
+        waste_pct = b1.number_input("เผื่อเสีย %", 0.0, 50.0, 5.0, 1.0)
+        mortar_bags = b2.number_input("ปูนก่อ ถุง/ตร.ม. (สมมติฐาน)", 0.0, 2.0, MORTAR_BAGS_PER_M2, 0.05)
+        add_vat = b3.checkbox("รวม VAT 7%", value=True)
+        boq_area = float((damage_mask > 0).sum()) / (
+            max(1e-6, float(s["brick_width_px"]) / REF_W_MM) * max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
+        ) / 1_000_000.0
+        boq_df = build_boq(row, int(len(schedule)), boq_area, float(waste_pct), float(mortar_bags))
+        boq_df = st.data_editor(
+            boq_df, hide_index=True, width="stretch", key=f"boq_{row['material_key']}",
+            disabled=["รายการ", "หน่วย", "แหล่งราคา"],
+            column_config={
+                "จำนวน": st.column_config.NumberColumn(format="%.2f"),
+                "ค่าวัสดุ/หน่วย": st.column_config.NumberColumn(format="%.2f"),
+                "ค่าแรง/หน่วย": st.column_config.NumberColumn(format="%.2f"),
+            },
+        )
+        boq_df["ค่าวัสดุ"] = boq_df["จำนวน"] * boq_df["ค่าวัสดุ/หน่วย"]
+        boq_df["ค่าแรง"] = boq_df["จำนวน"] * boq_df["ค่าแรง/หน่วย"]
+        boq_df["รวม"] = boq_df["ค่าวัสดุ"] + boq_df["ค่าแรง"]
+        subtotal = float(boq_df["รวม"].sum())
+        vat = subtotal * 0.07 if add_vat else 0.0
+        q1, q2, q3, q4 = st.columns(4)
+        q1.metric("ค่าวัสดุ", f"฿{boq_df['ค่าวัสดุ'].sum():,.0f}")
+        q2.metric("ค่าแรง", f"฿{boq_df['ค่าแรง'].sum():,.0f}")
+        q3.metric("VAT", f"฿{vat:,.0f}")
+        q4.metric("รวมทั้งสิ้น", f"฿{subtotal + vat:,.0f}")
+        if (boq_df["ค่าวัสดุ/หน่วย"] == 0).any() and (boq_df["แหล่งราคา"] == "สืบราคา").any():
+            st.warning("วัสดุนี้ยังไม่มีราคากลางในฐานข้อมูล สนค. กรุณากรอกราคาที่สืบได้ในช่อง ค่าวัสดุ/หน่วย")
+        st.download_button("BOQ (CSV)", boq_df.to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_BOQ.csv", "text/csv")
+        st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ไม่รวม Factor F ค่าสกัด/รื้อ และค่านั่งร้าน · Preliminary estimate only.")
 
 # AR Preview ---------------------------------------------------------------
 with tab_ar:
