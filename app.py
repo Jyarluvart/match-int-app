@@ -247,10 +247,17 @@ def run_estimate(img, damage_mask, brick_mask, est):
 
 
 def run_ranking(s):
+    """Order alternatives by measured geometry only (size and course-rhythm fit to the reference brick).
+
+    The workbench score also mixes hand-set conservation / reversibility / visual priors; those have no
+    measured evidence behind them yet, so the demo leaves them out."""
     ranking = core.compute_material_ranking(
         load_materials(), int(s["brick_width_px"]), int(s["brick_height_px"]), REF_W_MM, REF_H_MM,
     )
-    return ranking.reset_index(drop=True)
+    ranking["compatibility_score"] = np.sqrt(ranking["scale_fit"].clip(lower=0) * ranking["rhythm_fit"].clip(lower=0)).round(3)
+    ranking = ranking.sort_values("compatibility_score", ascending=False).reset_index(drop=True)
+    ranking["rank"] = np.arange(1, len(ranking) + 1)
+    return ranking
 
 
 def render_repair(img, damage_mask, brick_mask, grid, row, vis=None):
@@ -766,7 +773,7 @@ st.markdown(
     """
     <div class="gmasf-appbar">
         <div class="gmasf-brandline">
-            <span class="match-kicker">MATCH / Conservation intelligence</span>
+            <span class="match-kicker">MATCH / Material compatibility</span>
             <span class="match-title">Repair with context.</span>
             <span class="match-subtitle"><b>Intelligent Material Compatibility and Repair Planning Platform.</b> Map damage, reconstruct masonry geometry, compare compatible materials, and prepare evidence for a responsible intervention.</span>
         </div>
@@ -781,7 +788,7 @@ st.markdown(
     <div class="match-quickbar">
         <div class="match-card"><b>Damage Area</b><span>Tap-to-segment SAM 2.1 repair mask from a phone photo.</span></div>
         <div class="match-card"><b>Missing Material</b><span>Geometry-aware module count and quantity schedule.</span></div>
-        <div class="match-card"><b>Material Match</b><span>Compatibility ranking from scale, rhythm, visual fit, and conservation logic.</span></div>
+        <div class="match-card"><b>Material Match</b><span>Alternatives compared by size fit to the existing brick, repair preview and BOQ cost.</span></div>
         <div class="match-card"><b>Export Evidence</b><span>Images and CSV schedules for review, plus AR on site.</span></div>
     </div>
     <div class="gmasf-phone-note">Open on any phone: take a photo of the wall, tap the damage, tap one good brick, then review the repair plan and AR.</div>
@@ -1038,10 +1045,12 @@ with tab_compare:
         st.image(preview, caption=f"{choice} | Full = {full_tiles} | Cut = {cut_tiles} | Total = {int(len(schedule))}", width="stretch")
         with st.expander("Material quantity schedule"):
             st.dataframe(schedule, hide_index=True, width="stretch")
-        st.markdown("#### Material ranking")
+        st.markdown("#### Material size fit")
+        st.caption("Size fit = how well each unit size and course height match the reference brick (geometry only).")
         st.dataframe(
-            ranking[["rank", "label", "compatibility_score", "rationale"]].rename(
-                columns={"rank": "#", "label": "Material", "compatibility_score": "Score", "rationale": "Why"}
+            ranking[["rank", "label", "width_mm", "height_mm", "compatibility_score"]].rename(
+                columns={"rank": "#", "label": "Material", "width_mm": "W mm", "height_mm": "H mm",
+                         "compatibility_score": "Size fit"}
             ),
             hide_index=True, width="stretch",
         )
@@ -1162,7 +1171,7 @@ with tab_report:
             f = factor_f(d, with_vat)
             missing = (bd["หมายเหตุ"] == "สืบราคา").any()
             comp.append({
-                "อันดับ": int(r["rank"]), "วัสดุ": r["label"], "Score": float(r["compatibility_score"]),
+                "อันดับ": int(r["rank"]), "วัสดุ": r["label"], "Size fit": float(r["compatibility_score"]),
                 "จำนวนชิ้น": None if str(r.get("mode", "")) == "procedural_fill" else pcs, "ค่าวัสดุ": round(float(bd["ค่าวัสดุ (บาท)"].sum()), 2),
                 "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
                 "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
@@ -1170,7 +1179,7 @@ with tab_report:
             })
         comp_df = pd.DataFrame(comp)
         st.dataframe(comp_df, hide_index=True, width="stretch",
-                     column_config={"Score": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f"),
+                     column_config={"Size fit": st.column_config.ProgressColumn(min_value=0, max_value=1, format="%.2f"),
                                     "ราคากลาง": st.column_config.NumberColumn(format="฿%.2f")})
         complete = comp_df[comp_df["สถานะราคา"] == "✓ ครบ"]
         if len(complete):
