@@ -27,7 +27,7 @@ try:  # iPhone photos may arrive as HEIC
 except Exception:
     pass
 
-st.set_page_config(page_title="MATCH | Smart Repair Demo", page_icon="🧱", layout="centered")
+st.set_page_config(page_title="MATCH | Material Compatibility Platform", page_icon="🧱", layout="wide")
 
 import cv2  # noqa: E402
 import streamlit.components.v1 as components  # noqa: E402
@@ -283,266 +283,665 @@ def png_bytes(arr):
 st.markdown(
     """
     <style>
-    .block-container {padding-top: 1.2rem; padding-bottom: 3rem; max-width: 760px;}
-    h1 {font-size: 2.2rem !important; margin-bottom: 0 !important;}
-    .step {font-weight: 700; font-size: 1.05rem; margin: 0.6rem 0 0.2rem;}
-    div.stButton > button {width: 100%; min-height: 46px; font-weight: 700;}
+    :root {
+        --paper: #f7f8f5;
+        --panel: #ffffff;
+        --sidebar: #f1f2ed;
+        --ink: #111512;
+        --muted: #667069;
+        --line: #dfe3dc;
+        --brick: #a84b35;
+        --brick-dark: #743326;
+        --stone: #3f5148;
+        --blue: #315c4d;
+        --soft-blue: #e8f0eb;
+        --research: #111512;
+        --heritage: #b9aa92;
+        --field: #eef0eb;
+    }
+    html, body, [class*="css"], .stApp {
+        font-family: "Aptos", "Inter", "Helvetica Neue", Arial, sans-serif;
+    }
+    .stApp {
+        background: var(--paper);
+        color: var(--ink);
+    }
+    .block-container {
+        max-width: 1440px;
+        padding-top: 1.4rem;
+        padding-bottom: 4rem;
+    }
+    [data-testid="stSidebar"] {
+        background: var(--sidebar);
+        border-right: 1px solid var(--line);
+    }
+    [data-testid="stSidebar"] .block-container {
+        padding-top: 1.5rem;
+    }
+    h1 {
+        font-size: clamp(2.25rem, 5vw, 4.6rem) !important;
+        letter-spacing: 0 !important;
+        margin-bottom: 0.2rem !important;
+        font-weight: 680 !important;
+        line-height: 0.98 !important;
+    }
+    h2 {
+        font-size: clamp(1.55rem, 2.5vw, 2.3rem) !important;
+        letter-spacing: 0 !important;
+        font-weight: 650 !important;
+    }
+    h3 {
+        font-size: 1.14rem !important;
+        letter-spacing: 0 !important;
+    }
+    h1, h2, h3, h4, h5, h6,
+    [data-testid="stMarkdownContainer"],
+    [data-testid="stCaptionContainer"],
+    label, p, span {
+        color: var(--ink);
+    }
+    [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] p,
+    [data-testid="stSidebar"] span,
+    [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] {
+        color: var(--ink);
+    }
+    [data-baseweb="input"] {
+        background: #ffffff;
+        border: 1px solid #cfd5cd;
+        border-radius: 4px;
+    }
+    [data-baseweb="input"] input,
+    [data-baseweb="input"] textarea {
+        color: var(--ink);
+        background: #ffffff;
+    }
+    [data-baseweb="radio"] div,
+    [data-baseweb="checkbox"] div {
+        color: var(--ink);
+    }
+    [data-baseweb="slider"] [role="slider"] {
+        background-color: var(--brick);
+        border-color: var(--brick);
+    }
+    .stTabs [data-baseweb="tab-list"] {
+        background: rgba(247,248,245,0.96);
+        border-bottom: 1px solid var(--line);
+        gap: 3px;
+        overflow-x: auto;
+        flex-wrap: nowrap;
+        position: sticky;
+        top: 0;
+        z-index: 8;
+        padding-top: 4px;
+    }
+    .stTabs [data-baseweb="tab"] {
+        color: #515b54;
+        background: transparent;
+        border-radius: 0;
+        padding: 12px 15px;
+        font-size: 0.9rem;
+    }
+    .stTabs [aria-selected="true"] {
+        color: var(--ink) !important;
+        background: transparent;
+        border-bottom: 3px solid var(--stone) !important;
+        font-weight: 700;
+    }
+    div[data-testid="stImage"] {
+        background: var(--panel);
+        border: 1px solid var(--line);
+        padding: 6px;
+        border-radius: 10px;
+        overflow: hidden;
+    }
+    div[data-testid="stImage"] img {
+        object-fit: contain;
+        border-radius: 8px;
+    }
+    div.stButton > button,
+    div[data-testid="stButton"] > button,
+    button[kind="secondary"] {
+        background: #ffffff !important;
+        color: var(--ink) !important;
+        border: 1px solid #aaa397 !important;
+        border-radius: 4px;
+        font-weight: 650;
+        min-height: 38px;
+        box-shadow: none;
+    }
+    div.stButton > button:hover,
+    div[data-testid="stButton"] > button:hover,
+    button[kind="secondary"]:hover {
+        background: #f1eee8 !important;
+        border-color: var(--stone) !important;
+        color: var(--ink) !important;
+    }
+    button[kind="primary"] {
+        background: var(--ink) !important;
+        color: #ffffff !important;
+        border: 1px solid var(--ink) !important;
+        border-radius: 4px;
+        font-weight: 750;
+        min-height: 40px;
+    }
+    button[kind="primary"]:hover {
+        background: var(--stone) !important;
+        color: #ffffff !important;
+    }
+    div[data-testid="stMetric"],
+    div[data-testid="stDataFrame"],
+    div[data-testid="stTable"] {
+        background: var(--panel);
+        border-radius: 7px;
+    }
+    [data-testid="stMetric"] {
+        border: 1px solid #ece6dc;
+        padding: 12px 14px;
+        border-radius: 10px;
+        box-shadow: 0 1px 0 rgba(30, 30, 30, 0.03);
+    }
+    [data-testid="stMetricLabel"] {
+        color: var(--muted);
+        font-size: 0.84rem;
+    }
+    [data-testid="stMetricValue"] {
+        font-size: 1.7rem;
+        letter-spacing: 0 !important;
+    }
+    .stAlert {
+        color: var(--ink);
+    }
+    .gmasf-appbar {
+        margin: 0 0 1.15rem 0;
+        padding: 28px 0 24px 0;
+        border-top: 1px solid var(--ink);
+        border-bottom: 1px solid var(--line);
+        background: transparent;
+        display: grid;
+        grid-template-columns: minmax(0, 1.5fr) minmax(360px, 0.8fr);
+        align-items: end;
+        gap: 32px;
+    }
+    .gmasf-brandline {
+        display: flex;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 6px;
+        flex-wrap: wrap;
+        font-size: 0.92rem;
+        color: var(--muted);
+    }
+    .match-kicker {
+        text-transform: uppercase;
+        letter-spacing: 0.12em;
+        font-size: 0.74rem;
+        color: var(--stone);
+        font-weight: 760;
+    }
+    .match-title {
+        display: block;
+        max-width: 850px;
+        font-size: clamp(2rem, 4vw, 4.15rem);
+        line-height: 0.98;
+        color: var(--ink);
+        font-weight: 680;
+        margin: 6px 0 10px 0;
+    }
+    .match-subtitle {
+        color: var(--muted);
+        max-width: 760px;
+        line-height: 1.55;
+        font-size: 1rem;
+    }
+    .gmasf-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 28px;
+        padding: 4px 10px;
+        border-radius: 999px;
+        background: #f1eee8;
+        border: 1px solid #ded7cb;
+        color: #30343a;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+    .gmasf-pill.primary {
+        background: var(--soft-blue);
+        color: #174a9b;
+        border-color: #c8d9ff;
+    }
+    .gmasf-stepbar {
+        display: grid;
+        grid-template-columns: repeat(5, minmax(0, 1fr));
+        gap: 0;
+        overflow-x: auto;
+        padding: 0;
+        max-width: 100%;
+        border-top: 1px solid var(--line);
+    }
+    .gmasf-step {
+        padding: 10px 6px 2px 6px;
+        border-radius: 0;
+        background: transparent;
+        border: 0;
+        color: #414851;
+        font-size: 0.78rem;
+        font-weight: 650;
+        white-space: nowrap;
+    }
+    .gmasf-step strong {
+        display: block;
+        color: var(--brick);
+        margin-right: 4px;
+        margin-bottom: 3px;
+        font-size: 0.68rem;
+    }
+    .gmasf-phone-note {
+        margin: -0.35rem 0 1.1rem 0;
+        color: var(--muted);
+        font-size: 0.9rem;
+    }
+    .match-quickbar {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 1px;
+        background: var(--line);
+        border: 1px solid var(--line);
+        margin: 0 0 1.15rem 0;
+    }
+    .match-card {
+        background: #fff;
+        border: 0;
+        border-radius: 0;
+        padding: 16px 17px;
+        min-height: 92px;
+    }
+    .match-card b {
+        display: block;
+        font-size: 0.88rem;
+        margin-bottom: 4px;
+        color: var(--stone);
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+    }
+    .match-card span {
+        display: block;
+        color: var(--muted);
+        font-size: 0.82rem;
+        line-height: 1.35;
+    }
+    div[data-testid="stFileUploader"] section {
+        background: #ffffff;
+        border: 1px dashed #aeb7ae;
+        border-radius: 4px;
+    }
+    [data-baseweb="select"] > div {
+        background: #ffffff;
+        border-radius: 4px;
+        border-color: transparent;
+        min-height: 42px;
+    }
+    [data-baseweb="input"] {
+        min-height: 42px;
+    }
+    @media (max-width: 760px) {
+        .block-container {
+            padding: 0.85rem 0.75rem 5.25rem 0.75rem;
+        }
+        h1 {
+            font-size: 2rem !important;
+            line-height: 1.18 !important;
+        }
+        h2 {
+            font-size: 1.12rem !important;
+        }
+        h3 {
+            font-size: 1rem !important;
+        }
+        .gmasf-appbar {
+            display: block;
+            padding: 20px 0 16px 0;
+        }
+        .match-title {
+            font-size: 2.35rem;
+            line-height: 1;
+        }
+        .match-subtitle {
+            font-size: 0.91rem;
+        }
+        .gmasf-stepbar {
+            width: 100%;
+            margin-top: 20px;
+            min-width: 470px;
+        }
+        .match-quickbar {
+            grid-template-columns: 1fr 1fr;
+        }
+        .gmasf-step {
+            font-size: 0.72rem;
+            padding: 8px 5px 2px 5px;
+        }
+        .stTabs [data-baseweb="tab"] {
+            padding: 9px 10px;
+            font-size: 0.86rem;
+            white-space: nowrap;
+        }
+        div[data-testid="stImage"] {
+            padding: 4px;
+            border-radius: 9px;
+        }
+        div.stButton > button,
+        div[data-testid="stButton"] > button,
+        button[kind="secondary"],
+        button[kind="primary"] {
+            width: 100%;
+            min-height: 44px;
+        }
+        [data-testid="stMetric"] {
+            padding: 10px 11px;
+        }
+        [data-testid="stMetricValue"] {
+            font-size: 1.32rem;
+        }
+        [data-testid="stSidebar"] {
+            width: min(92vw, 360px) !important;
+        }
+    }
+    
+    .match-section-note {color: var(--muted); font-size: 0.92rem; margin: 0.2rem 0 0.8rem 0;}
+    .match-next {margin-top: 0.6rem; padding: 10px 14px; background: var(--soft-blue); border-left: 3px solid var(--stone); font-size: 0.92rem;}
     </style>
     """,
     unsafe_allow_html=True,
 )
-st.title("MATCH")
-st.caption("AI-assisted building damage assessment and smart repair planning · ถ่ายภาพ → แตะจุดเสียหาย → ดูแผนซ่อม")
-
-# 1. Photo ---------------------------------------------------------------
-st.markdown('<div class="step">1 · ถ่ายภาพผนัง (Take a photo of the wall)</div>', unsafe_allow_html=True)
-photo = st.file_uploader(
-    "แตะเพื่อถ่ายภาพหรือเลือกรูป",
-    type=["jpg", "jpeg", "png", "webp", "heic"],
-    label_visibility="collapsed",
+st.markdown(
+    """
+    <div class="gmasf-appbar">
+        <div class="gmasf-brandline">
+            <span class="match-kicker">MATCH / Conservation intelligence</span>
+            <span class="match-title">Repair with context.</span>
+            <span class="match-subtitle"><b>Intelligent Material Compatibility and Repair Planning Platform.</b> Map damage, reconstruct masonry geometry, compare compatible materials, and prepare evidence for a responsible intervention.</span>
+        </div>
+        <div class="gmasf-stepbar" aria-label="Workflow">
+            <span class="gmasf-step"><strong>01</strong>Capture</span>
+            <span class="gmasf-step"><strong>02</strong>Segment</span>
+            <span class="gmasf-step"><strong>03</strong>Estimate</span>
+            <span class="gmasf-step"><strong>04</strong>Compare</span>
+            <span class="gmasf-step"><strong>05</strong>Report</span>
+        </div>
+    </div>
+    <div class="match-quickbar">
+        <div class="match-card"><b>Damage Area</b><span>Tap-to-segment SAM repair mask from a phone photo.</span></div>
+        <div class="match-card"><b>Missing Material</b><span>Geometry-aware module count and quantity schedule.</span></div>
+        <div class="match-card"><b>Material Match</b><span>Compatibility ranking from scale, rhythm, visual fit, and conservation logic.</span></div>
+        <div class="match-card"><b>Export Evidence</b><span>Images and CSV schedules for review, plus AR on site.</span></div>
+    </div>
+    <div class="gmasf-phone-note">Open on any phone: take a photo of the wall, tap the damage, tap one good brick, then review the repair plan and AR.</div>
+    """,
+    unsafe_allow_html=True,
 )
-demo_path = Path(core.DEFAULT_IMAGE)
-use_demo = False
-if photo is None and demo_path.exists():
-    use_demo = st.button("หรือใช้ภาพตัวอย่าง (Use demo wall)")
-    if use_demo:
-        st.session_state["use_demo"] = True
-raw = None
-if photo is not None:
-    raw = photo.getvalue()
-    st.session_state["use_demo"] = False
-elif st.session_state.get("use_demo") and demo_path.exists():
-    raw = demo_path.read_bytes()
 
-if raw is None:
-    st.info("บนมือถือ: แตะช่องด้านบน แล้วเลือก **ถ่ายภาพ / Take Photo** · On a phone, tap above and choose Take Photo.")
-    st.stop()
-
-img_key = hashlib.sha1(raw).hexdigest()[:16]
-if st.session_state.get("img_key") != img_key:
-    st.session_state["img_key"] = img_key
-    st.session_state["img"] = prepare_image(raw)
-    st.session_state.pop("emb", None)
-    reset_taps()
-img = st.session_state["img"]
-
-if "emb" not in st.session_state:
-    with st.spinner("AI กำลังอ่านภาพ (ครั้งแรกอาจใช้เวลา ~1 นาที) · Reading the image…"):
-        t0 = time.time()
-        try:
-            st.session_state["emb"] = compute_embedding(img)
-        except Exception as err:
-            st.error(f"Could not run SAM: {err}")
-            st.stop()
-        st.session_state["emb_time"] = time.time() - t0
-emb = st.session_state["emb"]
-
-# 2. Taps ----------------------------------------------------------------
-st.session_state.setdefault("damage_pts", [])
-st.session_state.setdefault("brick_pts", [])
-st.session_state.setdefault("damage_choice", 0)
-st.session_state.setdefault("brick_choice", 0)
-
-mode = st.radio(
-    "2 · แตะบนภาพ (Tap on the photo)",
-    ["🔴 จุดที่เสียหาย (Damage)", "🔵 อิฐที่ดี 1 ก้อน (One good brick)"],
-    horizontal=True,
-    index=0 if not st.session_state["damage_pts"] else 1,
-    key=f"mode_{img_key}_{len(st.session_state['damage_pts'])>0}",
-)
-tap_damage = mode.startswith("🔴")
-
-damage_mask = brick_mask = None
-if st.session_state["damage_pts"]:
-    if "damage_opts" not in st.session_state:
-        ms, sc = predict_masks(emb, st.session_state["damage_pts"])
-        st.session_state["damage_opts"] = [ms[i] for i in order_damage(ms, sc)]
-    opts = st.session_state["damage_opts"]
-    damage_mask = opts[st.session_state["damage_choice"] % len(opts)]
-if st.session_state["brick_pts"]:
-    if "brick_opts" not in st.session_state:
-        ms, sc = predict_masks(emb, st.session_state["brick_pts"][-1:])
-        st.session_state["brick_opts"] = [ms[i] for i in order_brick(ms, sc)]
-    opts = st.session_state["brick_opts"]
-    brick_mask = opts[st.session_state["brick_choice"] % len(opts)]
-
-overlay = draw_overlay(img, damage_mask, brick_mask, st.session_state["damage_pts"], st.session_state["brick_pts"])
-click = streamlit_image_coordinates(overlay, width="stretch", key=f"tap_{img_key}")
-
-if click and click != st.session_state.get("last_click"):
-    st.session_state["last_click"] = click
-    sx = img.shape[1] / float(click.get("width") or img.shape[1])
-    sy = img.shape[0] / float(click.get("height") or img.shape[0])
-    pt = (float(click["x"]) * sx, float(click["y"]) * sy)
-    if tap_damage:
-        st.session_state["damage_pts"].append(pt)
-        st.session_state.pop("damage_opts", None)
-        st.session_state["damage_choice"] = 0
-    else:
-        st.session_state["brick_pts"] = [pt]
-        st.session_state.pop("brick_opts", None)
-        st.session_state["brick_choice"] = 0
-    st.rerun()
-
-c1, c2, c3 = st.columns(3)
-if c1.button("↻ เปลี่ยนรูปทรงแดง", disabled=damage_mask is None, help="Try another damage outline"):
-    st.session_state["damage_choice"] += 1
-    st.rerun()
-if c2.button("↻ เปลี่ยนรูปทรงน้ำเงิน", disabled=brick_mask is None, help="Try another brick outline"):
-    st.session_state["brick_choice"] += 1
-    st.rerun()
-if c3.button("ล้างจุด (Clear)"):
-    reset_taps()
-    st.rerun()
-st.caption("แตะจุดเสียหายเพิ่มได้หลายจุดเพื่อขยายพื้นที่สีแดง · Tap more damage points to grow the red area.")
-
-if damage_mask is None or brick_mask is None:
-    st.info("🔴 แตะบริเวณที่เสียหาย แล้ว 🔵 แตะอิฐที่ยังดีอยู่ 1 ก้อน · Tap the damage, then one intact brick.")
-    st.stop()
-
-# 3. Result --------------------------------------------------------------
-st.markdown('<div class="step">3 · ผลวิเคราะห์และแผนซ่อม (Result)</div>', unsafe_allow_html=True)
-
-with st.expander("⚙️ ตั้งค่ากริดอิฐ (Brick grid settings)", expanded=False):
-    g1, g2 = st.columns(2)
-    bond = g1.selectbox("รูปแบบการก่อ (Bond pattern)", core.BOND_PATTERNS[:7], index=0)
-    threshold = g2.slider("Overlap threshold", 0.10, 0.95, 0.50, 0.05)
-    g3, g4 = st.columns(2)
-    mortar_x = g3.slider("ร่องปูนแนวตั้ง (Mortar X ratio)", 0.0, 0.30, 0.08, 0.01)
-    mortar_y = g4.slider("ร่องปูนแนวนอน (Mortar Y ratio)", 0.0, 0.50, 0.18, 0.01)
-    g5, g6 = st.columns(2)
-    offset_x = g5.slider("เลื่อนกริด X (px)", -100, 100, 0, 1)
-    offset_y = g6.slider("เลื่อนกริด Y (px)", -60, 60, 0, 1)
+# ---------------------------------------------------------------- sidebar settings
+with st.sidebar:
+    st.subheader("Brick grid")
+    bond = st.selectbox("Brick bond pattern", core.BOND_PATTERNS[:7], index=0)
+    threshold = st.slider("Overlap threshold", 0.10, 0.95, 0.50, 0.05)
+    mortar_x = st.slider("Mortar X ratio", 0.0, 0.30, 0.08, 0.01)
+    mortar_y = st.slider("Mortar Y ratio", 0.0, 0.50, 0.18, 0.01)
+    offset_x = st.slider("Grid offset X px", -100, 100, 0, 1)
+    offset_y = st.slider("Grid offset Y px", -60, 60, 0, 1)
+    st.subheader("Visualization")
+    style_label = st.radio("Visualization style", list(VIS_STYLES), index=0)
+    layout_mode = st.selectbox("Grid mode", GRID_MODES, index=0)
+    show_grid = st.checkbox("Show grid lines", value=True)
+    line = st.selectbox("Line color", list(LINE_COLORS), index=0)
+    show_boundary = st.checkbox("Show boundary", value=False)
+    texture_source = st.selectbox("Texture source", TEXTURE_SOURCES, index=0)
+    blend_mode = st.selectbox("Blend mode", BLEND_MODES, index=0)
+    full_threshold = st.slider("Full tile coverage", 0.70, 1.00, 0.95, 0.01)
+    feather = st.slider("Feather px", 1, 25, 9, 1)
 est = {"bond": bond, "threshold": float(threshold), "mortar_x": float(mortar_x), "mortar_y": float(mortar_y),
        "offset_x": int(offset_x), "offset_y": int(offset_y)}
+vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "style": VIS_STYLES[style_label],
+       "full_threshold": float(full_threshold), "show_grid": bool(show_grid), "line": line,
+       "feather": int(feather), "boundary": bool(show_boundary)}
 
-try:
-    est_fig, summary, grid = run_estimate(img, damage_mask, brick_mask, est)
-    s = summary.iloc[0]
-    ranking = run_ranking(s)
-except Exception as err:
-    st.error(f"วิเคราะห์ไม่สำเร็จ ลองแตะใหม่ · Analysis failed, try tapping again. ({err})")
-    st.stop()
-
-px_per_mm_x = max(1e-6, float(s["brick_width_px"]) / REF_W_MM)
-px_per_mm_y = max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
-area_m2 = float((damage_mask > 0).sum()) / (px_per_mm_x * px_per_mm_y) / 1_000_000.0
-m1, m2, m3 = st.columns(3)
-m1.metric("อิฐที่ต้องซ่อม (Bricks)", int(s["estimated_missing_bricks"]))
-m2.metric("พื้นที่เสียหาย (Area)", f"{area_m2:.2f} m²")
-m3.metric("ขนาดอิฐในภาพ", f"{int(s['brick_width_px'])}×{int(s['brick_height_px'])} px")
-
-tab_grid, tab_infill, tab_rhythm, tab_rank, tab_export = st.tabs(
-    ["กริดอิฐ (Grid)", "Infill วัสดุ", "จังหวะปูน (Rhythm)", "อันดับวัสดุ", "ส่งออก (Export)"]
+tab_capture, tab_segment, tab_estimate, tab_compare, tab_report, tab_ar = st.tabs(
+    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "05 Report", "AR Preview"]
 )
+NEED_PHOTO = "ถ่ายภาพในแท็บ 01 Capture ก่อน · Take a photo in 01 Capture first."
+NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐที่ดี 🔵 ในแท็บ 02 Segment ก่อน · Tap the damage and one good brick in 02 Segment first."
 
-with tab_grid:
-    st.caption(
-        f"Brick body from the blue brick · mortar {int(s['mortar_x_px'])}×{int(s['mortar_y_px'])} px · "
-        f"module step {int(s['step_x_px'])}×{int(s['step_y_px'])} px · bond {s['bond_pattern']}"
-    )
-    st.pyplot(est_fig, clear_figure=True)
-    with st.expander("ตารางกริด (Grid table)"):
-        st.dataframe(summary, hide_index=True, width="stretch")
-        st.dataframe(grid, hide_index=True, width="stretch")
+# 01 Capture ---------------------------------------------------------------
+img = None
+with tab_capture:
+    st.subheader("Capture the wall")
+    st.markdown('<div class="match-section-note">บนมือถือ แตะ <b>Browse files</b> แล้วเลือก <b>ถ่ายภาพ / Take Photo</b> · On a phone, tap Browse files and choose Take Photo.</div>', unsafe_allow_html=True)
+    photo = st.file_uploader("Upload wall image", type=["jpg", "jpeg", "png", "webp", "heic"])
+    demo_path = Path(core.DEFAULT_IMAGE)
+    if photo is None and demo_path.exists() and st.button("หรือใช้ภาพตัวอย่าง (Use demo wall)"):
+        st.session_state["use_demo"] = True
+    raw = None
+    if photo is not None:
+        raw = photo.getvalue()
+        st.session_state["use_demo"] = False
+    elif st.session_state.get("use_demo") and demo_path.exists():
+        raw = demo_path.read_bytes()
+    if raw is not None:
+        img_key = hashlib.sha1(raw).hexdigest()[:16]
+        if st.session_state.get("img_key") != img_key:
+            st.session_state["img_key"] = img_key
+            st.session_state["img"] = prepare_image(raw)
+            st.session_state.pop("emb", None)
+            reset_taps()
+        img = st.session_state["img"]
+        if "emb" not in st.session_state:
+            with st.spinner("AI กำลังอ่านภาพ (ครั้งแรกอาจใช้เวลา ~1 นาที) · Reading the image…"):
+                t0 = time.time()
+                try:
+                    st.session_state["emb"] = compute_embedding(img)
+                    st.session_state["emb_time"] = time.time() - t0
+                except Exception as err:
+                    st.error(f"Could not run SAM: {err}")
+        st.image(img, caption=f"Input wall image · {img.shape[1]}×{img.shape[0]} px · read in {st.session_state.get('emb_time', 0):.1f} s", width="stretch")
+        st.markdown('<div class="match-next">ต่อไป ➜ แท็บ <b>02 Segment</b> · Next: open 02 Segment.</div>', unsafe_allow_html=True)
+
+emb = st.session_state.get("emb") if img is not None else None
+img_key = st.session_state.get("img_key", "none")
+
+# 02 Segment ---------------------------------------------------------------
+damage_mask = brick_mask = None
+overlay = None
+with tab_segment:
+    st.subheader("Segment damage and reference brick")
+    if img is None or emb is None:
+        st.info(NEED_PHOTO)
+    else:
+        st.session_state.setdefault("damage_pts", [])
+        st.session_state.setdefault("brick_pts", [])
+        st.session_state.setdefault("damage_choice", 0)
+        st.session_state.setdefault("brick_choice", 0)
+        mode = st.radio(
+            "Tap target",
+            ["🔴 จุดที่เสียหาย (Damage)", "🔵 อิฐที่ดี 1 ก้อน (One good brick)"],
+            horizontal=True,
+            index=0 if not st.session_state["damage_pts"] else 1,
+            key=f"mode_{img_key}_{len(st.session_state['damage_pts']) > 0}",
+        )
+        tap_damage = mode.startswith("🔴")
+        if st.session_state["damage_pts"]:
+            if "damage_opts" not in st.session_state:
+                ms, sc = predict_masks(emb, st.session_state["damage_pts"])
+                st.session_state["damage_opts"] = [ms[i] for i in order_damage(ms, sc)]
+            opts = st.session_state["damage_opts"]
+            damage_mask = opts[st.session_state["damage_choice"] % len(opts)]
+        if st.session_state["brick_pts"]:
+            if "brick_opts" not in st.session_state:
+                ms, sc = predict_masks(emb, st.session_state["brick_pts"][-1:])
+                st.session_state["brick_opts"] = [ms[i] for i in order_brick(ms, sc)]
+            opts = st.session_state["brick_opts"]
+            brick_mask = opts[st.session_state["brick_choice"] % len(opts)]
+        overlay = draw_overlay(img, damage_mask, brick_mask, st.session_state["damage_pts"], st.session_state["brick_pts"])
+        click = streamlit_image_coordinates(overlay, width="stretch", key=f"tap_{img_key}")
+        if click and click != st.session_state.get("last_click"):
+            st.session_state["last_click"] = click
+            sx = img.shape[1] / float(click.get("width") or img.shape[1])
+            sy = img.shape[0] / float(click.get("height") or img.shape[0])
+            pt = (float(click["x"]) * sx, float(click["y"]) * sy)
+            if tap_damage:
+                st.session_state["damage_pts"].append(pt)
+                st.session_state.pop("damage_opts", None)
+                st.session_state["damage_choice"] = 0
+            else:
+                st.session_state["brick_pts"] = [pt]
+                st.session_state.pop("brick_opts", None)
+                st.session_state["brick_choice"] = 0
+            st.rerun()
+        c1, c2, c3 = st.columns(3)
+        if c1.button("↻ เปลี่ยนรูปทรงแดง", disabled=damage_mask is None, help="Try another damage outline"):
+            st.session_state["damage_choice"] += 1
+            st.rerun()
+        if c2.button("↻ เปลี่ยนรูปทรงน้ำเงิน", disabled=brick_mask is None, help="Try another brick outline"):
+            st.session_state["brick_choice"] += 1
+            st.rerun()
+        if c3.button("ล้างจุด (Clear)"):
+            reset_taps()
+            st.rerun()
+        st.caption("แตะจุดเสียหายเพิ่มได้หลายจุดเพื่อขยายพื้นที่สีแดง · Tap more damage points to grow the red area.")
+        if damage_mask is not None and brick_mask is not None:
+            st.markdown('<div class="match-next">พร้อมแล้ว ➜ แท็บ <b>03 Estimate</b> และ <b>04 Compare</b> · Ready: open 03 Estimate and 04 Compare.</div>', unsafe_allow_html=True)
+
+ready = damage_mask is not None and brick_mask is not None
+s = summary = grid = ranking = None
+analysis_error = None
+if ready:
+    try:
+        est_fig, summary, grid = run_estimate(img, damage_mask, brick_mask, est)
+        s = summary.iloc[0]
+        ranking = run_ranking(s)
+    except Exception as err:
+        analysis_error = err
+        ready = False
+
+# 03 Estimate --------------------------------------------------------------
+with tab_estimate:
+    st.subheader("Brick estimate and mortar rhythm")
+    if analysis_error is not None:
+        st.error(f"วิเคราะห์ไม่สำเร็จ ลองแตะใหม่ · Analysis failed, try tapping again. ({analysis_error})")
+    elif not ready:
+        st.info(NEED_TAPS)
+    else:
+        px_per_mm_x = max(1e-6, float(s["brick_width_px"]) / REF_W_MM)
+        px_per_mm_y = max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
+        area_m2 = float((damage_mask > 0).sum()) / (px_per_mm_x * px_per_mm_y) / 1_000_000.0
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Estimated bricks", int(s["estimated_missing_bricks"]))
+        m2.metric("Damage area", f"{area_m2:.2f} m²")
+        m3.metric("Brick body", f"{int(s['brick_width_px'])} x {int(s['brick_height_px'])} px")
+        m4.metric("Module step", f"{int(s['step_x_px'])} x {int(s['step_y_px'])} px")
+        st.caption(
+            f"Brick body comes from the blue reference brick ({REF_W_MM}×{REF_H_MM} mm). "
+            f"Mortar gap = {int(s['mortar_x_px'])} x {int(s['mortar_y_px'])} px · bond = {s['bond_pattern']} · "
+            "adjust bond, mortar and grid offset in the sidebar (›)."
+        )
+        st.pyplot(est_fig, clear_figure=True)
+        with st.expander("Grid tables"):
+            st.dataframe(summary, hide_index=True, width="stretch")
+            st.dataframe(grid, hide_index=True, width="stretch")
+        st.markdown("#### Local Mortar Rhythm")
+        try:
+            rhythm_preview, rhythm_fig, rhythm_table, _, _, course_h = core.estimate_mortar_rhythm(
+                img, [damage_mask, brick_mask], 0, 1, reference_bboxes=None,
+            )
+            st.image(rhythm_preview, caption=f"Detected horizontal mortar rhythm | course height = {course_h}px", width="stretch")
+            st.pyplot(rhythm_fig, clear_figure=True)
+            with st.expander("Rhythm table"):
+                st.dataframe(rhythm_table, hide_index=True, width="stretch")
+        except Exception as err:
+            st.info(f"Mortar rhythm not detected in this photo ({err})")
 plt.close("all")
 
-with tab_infill:
-    labels = ranking["label"].astype(str).tolist()
-    choice = st.selectbox("วัสดุซ่อม (Repair material)", labels, index=0, key="material_choice")
-    row = ranking[ranking["label"].astype(str) == choice].iloc[0]
-    v1, v2 = st.columns(2)
-    style_label = v1.radio("แบบภาพ (Style)", list(VIS_STYLES), index=0)
-    layout_mode = v2.selectbox("Grid mode", GRID_MODES, index=0)
-    with st.expander("ตั้งค่าเพิ่มเติม (More settings)"):
-        w1, w2, w3 = st.columns(3)
-        show_grid = w1.checkbox("Show grid lines", value=True)
-        line = w2.selectbox("Line color", list(LINE_COLORS), index=0)
-        show_boundary = w3.checkbox("Show boundary", value=False)
-        w4, w5 = st.columns(2)
-        texture_source = w4.selectbox("Texture source", TEXTURE_SOURCES, index=0)
-        blend_mode = w5.selectbox("Blend mode", BLEND_MODES, index=0)
-        w6, w7 = st.columns(2)
-        full_threshold = w6.slider("Full tile coverage", 0.70, 1.00, 0.95, 0.01)
-        feather = w7.slider("Feather px", 1, 25, 9, 1)
-    vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "style": VIS_STYLES[style_label],
-           "full_threshold": float(full_threshold), "show_grid": bool(show_grid), "line": line,
-           "feather": int(feather), "boundary": bool(show_boundary)}
-    with st.spinner("กำลังสร้างภาพจำลองการซ่อม · Rendering repair…"):
-        preview, schedule, layout = render_repair(img, damage_mask, brick_mask, grid, row, vis)
-    full_tiles = int((schedule["module_type"] == "full_tile").sum()) if not schedule.empty else 0
-    cut_tiles = int((schedule["module_type"] == "cut_tile").sum()) if not schedule.empty else 0
-    t1, t2, t3 = st.columns(3)
-    t1.metric("ชิ้นเต็ม (Full)", full_tiles)
-    t2.metric("ชิ้นตัด (Cut)", cut_tiles)
-    t3.metric("รวม (Total)", int(len(schedule)))
-    st.image(preview, caption=f"{choice} · {layout}", width="stretch")
-    with st.expander("ตารางวัสดุ (Module schedule)"):
-        st.dataframe(schedule, hide_index=True, width="stretch")
-    if st.checkbox("เทียบทุกวัสดุ (Compare all materials)", value=False):
-        cols = st.columns(2)
-        for i, (_, r) in enumerate(ranking.head(6).iterrows()):
-            p, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, vis)
+# 04 Compare ---------------------------------------------------------------
+preview = schedule = row = None
+choice = ""
+with tab_compare:
+    st.subheader("Material recommendation and infill")
+    if not ready:
+        st.info(NEED_TAPS)
+    else:
+        labels = ranking["label"].astype(str).tolist()
+        choice = st.selectbox("Repair material", labels, index=0, key="material_choice")
+        row = ranking[ranking["label"].astype(str) == choice].iloc[0]
+        with st.spinner("Rendering repair…"):
+            preview, schedule, layout = render_repair(img, damage_mask, brick_mask, grid, row, vis)
+        full_tiles = int((schedule["module_type"] == "full_tile").sum()) if not schedule.empty else 0
+        cut_tiles = int((schedule["module_type"] == "cut_tile").sum()) if not schedule.empty else 0
+        t1, t2, t3, t4 = st.columns(4)
+        t1.metric("Full tiles", full_tiles)
+        t2.metric("Cut tiles", cut_tiles)
+        t3.metric("Total pieces", int(len(schedule)))
+        t4.metric("Grid mode", layout)
+        st.image(preview, caption=f"{choice} | Full = {full_tiles} | Cut = {cut_tiles} | Total = {int(len(schedule))}", width="stretch")
+        with st.expander("Material quantity schedule"):
+            st.dataframe(schedule, hide_index=True, width="stretch")
+        st.markdown("#### Material ranking")
+        st.dataframe(
+            ranking[["rank", "label", "compatibility_score", "rationale"]].rename(
+                columns={"rank": "#", "label": "Material", "compatibility_score": "Score", "rationale": "Why"}
+            ),
+            hide_index=True, width="stretch",
+        )
+        if st.checkbox("Material Preview Gallery (compare top 6)", value=False):
+            cols = st.columns(3)
             hx0, hy0, hx1, hy1 = core.mask_bbox(damage_mask, image_shape=img.shape)
             pad = max(40, int(0.4 * max(hx1 - hx0, hy1 - hy0)))
-            crop = p[max(0, hy0 - pad):hy1 + pad, max(0, hx0 - pad):hx1 + pad]
-            cols[i % 2].image(crop, caption=f"#{int(r['rank'])} {r['label']} · {float(r['compatibility_score']):.2f}", width="stretch")
+            for i, (_, r) in enumerate(ranking.head(6).iterrows()):
+                p, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, vis)
+                crop = p[max(0, hy0 - pad):hy1 + pad, max(0, hx0 - pad):hx1 + pad]
+                cols[i % 3].image(crop, caption=f"#{int(r['rank'])} {r['label']} · {float(r['compatibility_score']):.2f}", width="stretch")
 
-with tab_rhythm:
-    try:
-        rhythm_preview, rhythm_fig, rhythm_table, _, _, course_h = core.estimate_mortar_rhythm(
-            img, [damage_mask, brick_mask], 0, 1, reference_bboxes=None,
-        )
-        st.caption("แนวร่องปูนแนวนอนรอบพื้นที่เสียหาย ใช้จัดแนวกริดวัสดุ · Detected horizontal mortar joints near the damage.")
-        st.image(rhythm_preview, caption=f"Course height ≈ {course_h} px", width="stretch")
-        st.pyplot(rhythm_fig, clear_figure=True)
-        with st.expander("ตาราง (Table)"):
-            st.dataframe(rhythm_table, hide_index=True, width="stretch")
-    except Exception as err:
-        st.info(f"ตรวจจังหวะปูนไม่ได้ในภาพนี้ · Mortar rhythm not detected ({err})")
-    plt.close("all")
+# 05 Report ----------------------------------------------------------------
+with tab_report:
+    st.subheader("Export evidence")
+    if not ready or preview is None:
+        st.info(NEED_TAPS)
+    else:
+        stem = f"match_{img_key[:8]}"
+        r1, r2 = st.columns(2)
+        r1.image(overlay, caption="Selection (red = damage, blue = reference brick)", width="stretch")
+        r2.image(preview, caption=f"Repair scenario · {choice}", width="stretch")
+        e1, e2, e3 = st.columns(3)
+        e1.download_button("Repair image (PNG)", png_bytes(preview), f"{stem}_{row['material_key']}_repair.png", "image/png")
+        e2.download_button("Selection image (PNG)", png_bytes(overlay), f"{stem}_selection.png", "image/png")
+        e3.download_button("Brick estimate (CSV)", summary.to_csv(index=False).encode("utf-8-sig"), f"{stem}_brick_estimate.csv", "text/csv")
+        e4, e5 = st.columns(2)
+        e4.download_button("Module schedule (CSV)", schedule.to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_module_schedule.csv", "text/csv")
+        e5.download_button("Material ranking (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"), f"{stem}_material_ranking.csv", "text/csv")
+        st.caption("Ranking is a design aid, not an approval decision.")
 
-with tab_rank:
-    top = ranking[["rank", "label", "compatibility_score", "rationale"]].rename(
-        columns={"rank": "#", "label": "Material", "compatibility_score": "Score", "rationale": "Why"}
-    )
-    st.dataframe(top, hide_index=True, width="stretch")
-    st.caption("Ranking is a design aid, not an approval decision.")
-
-with tab_export:
-    stem = f"match_{img_key[:8]}"
-    e1, e2 = st.columns(2)
-    e1.download_button("ภาพซ่อม (PNG)", png_bytes(preview), f"{stem}_{row['material_key']}_repair.png", "image/png")
-    e2.download_button("ภาพวิเคราะห์ (PNG)", png_bytes(overlay), f"{stem}_selection.png", "image/png")
-    e3, e4 = st.columns(2)
-    e3.download_button("ตารางวัสดุ (CSV)", schedule.to_csv(index=False).encode("utf-8-sig"),
-                       f"{stem}_{row['material_key']}_module_schedule.csv", "text/csv")
-    e4.download_button("อันดับวัสดุ (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"),
-                       f"{stem}_material_ranking.csv", "text/csv")
-    st.download_button("สรุปกริดอิฐ (CSV)", summary.to_csv(index=False).encode("utf-8-sig"),
-                       f"{stem}_brick_estimate.csv", "text/csv")
-
-st.caption(
-    f"Reference brick {REF_W_MM}×{REF_H_MM} mm · SAM ViT-B point prompts · image read in "
-    f"{st.session_state.get('emb_time', 0):.1f} s."
-)
-
-# 4. AR ------------------------------------------------------------------
-st.markdown('<div class="step">4 · ดูผลซ่อมบนผนังจริง (AR)</div>', unsafe_allow_html=True)
-st.caption("หันกล้องหลังไปที่ผนังเดิม แล้วอนุญาตให้ใช้กล้อง · Point the rear camera at the same wall and allow camera access.")
-if st.toggle("เปิด AR (Open AR)", key=f"ar_{img_key}"):
-    hx0, hy0, hx1, hy1 = core.mask_bbox(damage_mask, image_shape=img.shape)
-    surface_w = max(100, int(round((hx1 - hx0 + 1) / px_per_mm_x)))
-    surface_h = max(100, int(round((hy1 - hy0 + 1) / px_per_mm_y)))
-    ar_overlay = core.build_ar_result_overlay(preview, damage_mask, 9)
-    ref_crop, overlay_crop, _ = core.crop_ar_tracking_target(img, ar_overlay, damage_mask, padding_ratio=0.35)
-    ar_html = core.build_safari_ar_preview_html(
-        choice, str(row.get("resolved_texture", "")), float(row["width_mm"]), float(row["height_mm"]),
-        float(surface_w), float(surface_h), 0.0,
-        reference_image=ref_crop, result_overlay=overlay_crop,
-    )
-    if hasattr(st, "iframe"):
-        st.iframe(ar_html, height=780)
-    else:  # older Streamlit
-        components.html(ar_html, height=780, scrolling=False)
-
+# AR Preview ---------------------------------------------------------------
+with tab_ar:
+    st.subheader("AR Preview")
+    if not ready or preview is None:
+        st.info(NEED_TAPS)
+    else:
+        st.caption("หันกล้องหลังไปที่ผนังเดิม แล้วอนุญาตให้ใช้กล้อง · Point the rear camera at the same wall and allow camera access.")
+        if st.toggle("เปิด AR (Open AR)", key=f"ar_{img_key}"):
+            px_per_mm_x = max(1e-6, float(s["brick_width_px"]) / REF_W_MM)
+            px_per_mm_y = max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
+            hx0, hy0, hx1, hy1 = core.mask_bbox(damage_mask, image_shape=img.shape)
+            surface_w = max(100, int(round((hx1 - hx0 + 1) / px_per_mm_x)))
+            surface_h = max(100, int(round((hy1 - hy0 + 1) / px_per_mm_y)))
+            ar_overlay = core.build_ar_result_overlay(preview, damage_mask, 9)
+            ref_crop, overlay_crop, _ = core.crop_ar_tracking_target(img, ar_overlay, damage_mask, padding_ratio=0.35)
+            ar_html = core.build_safari_ar_preview_html(
+                choice, str(row.get("resolved_texture", "")), float(row["width_mm"]), float(row["height_mm"]),
+                float(surface_w), float(surface_h), 0.0,
+                reference_image=ref_crop, result_overlay=overlay_crop,
+            )
+            if hasattr(st, "iframe"):
+                st.iframe(ar_html, height=780)
+            else:
+                components.html(ar_html, height=780, scrolling=False)
