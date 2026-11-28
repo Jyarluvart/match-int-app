@@ -996,14 +996,24 @@ with tab_compare:
             ),
             hide_index=True, width="stretch",
         )
-        if st.checkbox("Material Preview Gallery (compare top 6)", value=False):
-            cols = st.columns(3)
-            hx0, hy0, hx1, hy1 = core.mask_bbox(damage_mask, image_shape=img.shape)
-            pad = max(40, int(0.4 * max(hx1 - hx0, hy1 - hy0)))
-            for i, (_, r) in enumerate(ranking.head(6).iterrows()):
-                p, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, vis)
-                crop = p[max(0, hy0 - pad):hy1 + pad, max(0, hx0 - pad):hx1 + pad]
-                cols[i % 3].image(crop, caption=f"#{int(r['rank'])} {r['label']} · {float(r['compatibility_score']):.2f}", width="stretch")
+        st.markdown("#### วัสดุทางเลือก · All material repair scenarios")
+        gal_style_label = st.radio(
+            "Gallery style", list(VIS_STYLES)[::-1], index=0, horizontal=True, key="gallery_style",
+        )
+        gal_vis = {**vis, "style": VIS_STYLES[gal_style_label]}
+        sheet_items = []
+        with st.spinner("Rendering all materials…"):
+            for _, r in ranking.iterrows():
+                p_img, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, gal_vis)
+                sheet_items.append((f"{int(r['rank'])}. {r['label']}", p_img))
+        gcols = st.columns(2)
+        for i, (cap, p_img) in enumerate(sheet_items):
+            gcols[i % 2].image(p_img, caption=cap, width="stretch")
+        contact_sheet = core.make_contact_sheet(sheet_items, cols=2, thumb_w=720)
+        st.download_button(
+            "Download contact sheet (PNG)", png_bytes(contact_sheet),
+            "all_material_repair_scenarios_contact_sheet.png", "image/png",
+        )
 
 # 05 Report ----------------------------------------------------------------
 with tab_report:
