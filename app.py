@@ -227,27 +227,56 @@ def reset_taps():
     st.session_state["last_click"] = None
 
 
-def run_analysis(img, damage_mask, brick_mask):
+GRID_MODES = [
+    "Auto per material pattern", "Use repair brick rhythm", "Running bond", "Stack bond",
+    "English bond", "Flemish bond", "Common bond", "Irregular row rhythm",
+    "Aligned tile grid", "Continuous no gap", "Same size with original mortar gap",
+]
+VIS_STYLES = {"ตารางจำนวน + infill (Quantity grid)": "Quantity grid drawing",
+              "ภาพจำลองซ่อมเนียน (Smooth repair)": "Smooth repair scenario"}
+TEXTURE_SOURCES = ["Material library texture", "Auto per material", "Reference brick bbox crop",
+                   "Library texture + context color match"]
+BLEND_MODES = ["Feather only", "Feather + color match", "Hard edge"]
+LINE_COLORS = {"black": (25, 25, 25), "blue": (0, 90, 255), "white": (245, 245, 245)}
+
+
+def run_estimate(img, damage_mask, brick_mask, est):
     masks = [damage_mask, brick_mask]
     fig, summary, grid = core.estimate_offset_bricks(
-        img, masks, 0, 1, 0.50, 0.08, 0.18, 0, 0, "Running bond", None, None,
+        img, masks, 0, 1, est["threshold"], est["mortar_x"], est["mortar_y"],
+        est["offset_x"], est["offset_y"], est["bond"], None, None,
     )
-    plt.close(fig)
-    s = summary.iloc[0]
+    return fig, summary, grid
+
+
+def run_ranking(s):
     ranking = core.compute_material_ranking(
         load_materials(), int(s["brick_width_px"]), int(s["brick_height_px"]), REF_W_MM, REF_H_MM,
     )
-    ranking = ranking[(ranking["width_mm"] > 0) & (ranking["height_mm"] > 0)].reset_index(drop=True)
-    return s, grid, ranking
+    return ranking[(ranking["width_mm"] > 0) & (ranking["height_mm"] > 0)].reset_index(drop=True)
 
 
-def render_repair(img, damage_mask, brick_mask, grid, row):
+def render_repair(img, damage_mask, brick_mask, grid, row, vis=None):
+    vis = vis or {}
     preview, schedule, layout, _, _ = core.material_preview_for_row(
         img, [damage_mask, brick_mask], 1, damage_mask, grid, row,
-        "Auto per material pattern", "Auto per material", "Feather only", "Smooth repair scenario",
-        0.95, False, (25, 25, 25), 9, False,
+        vis.get("layout", "Auto per material pattern"),
+        vis.get("texture", "Material library texture"),
+        vis.get("blend", "Feather only"),
+        vis.get("style", "Quantity grid drawing"),
+        vis.get("full_threshold", 0.95),
+        vis.get("show_grid", True),
+        LINE_COLORS[vis.get("line", "black")],
+        vis.get("feather", 9),
+        vis.get("boundary", False),
     )
     return preview, schedule, layout
+
+
+def png_bytes(arr):
+    buf = io.BytesIO()
+    Image.fromarray(np.asarray(arr).astype(np.uint8)).save(buf, format="PNG")
+    return buf.getvalue()
 
 
 # ---------------------------------------------------------------- UI
@@ -373,8 +402,24 @@ if damage_mask is None or brick_mask is None:
 
 # 3. Result --------------------------------------------------------------
 st.markdown('<div class="step">3 · ผลวิเคราะห์และแผนซ่อม (Result)</div>', unsafe_allow_html=True)
+
+with st.expander("⚙️ ตั้งค่ากริดอิฐ (Brick grid settings)", expanded=False):
+    g1, g2 = st.columns(2)
+    bond = g1.selectbox("รูปแบบการก่อ (Bond pattern)", core.BOND_PATTERNS[:7], index=0)
+    threshold = g2.slider("Overlap threshold", 0.10, 0.95, 0.50, 0.05)
+    g3, g4 = st.columns(2)
+    mortar_x = g3.slider("ร่องปูนแนวตั้ง (Mortar X ratio)", 0.0, 0.30, 0.08, 0.01)
+    mortar_y = g4.slider("ร่องปูนแนวนอน (Mortar Y ratio)", 0.0, 0.50, 0.18, 0.01)
+    g5, g6 = st.columns(2)
+    offset_x = g5.slider("เลื่อนกริด X (px)", -100, 100, 0, 1)
+    offset_y = g6.slider("เลื่อนกริด Y (px)", -60, 60, 0, 1)
+est = {"bond": bond, "threshold": float(threshold), "mortar_x": float(mortar_x), "mortar_y": float(mortar_y),
+       "offset_x": int(offset_x), "offset_y": int(offset_y)}
+
 try:
-    s, grid, ranking = run_analysis(img, damage_mask, brick_mask)
+    est_fig, summary, grid = run_estimate(img, damage_mask, brick_mask, est)
+    s = summary.iloc[0]
+    ranking = run_ranking(s)
 except Exception as err:
     st.error(f"วิเคราะห์ไม่สำเร็จ ลองแตะใหม่ · Analysis failed, try tapping again. ({err})")
     st.stop()
@@ -382,25 +427,104 @@ except Exception as err:
 px_per_mm_x = max(1e-6, float(s["brick_width_px"]) / REF_W_MM)
 px_per_mm_y = max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
 area_m2 = float((damage_mask > 0).sum()) / (px_per_mm_x * px_per_mm_y) / 1_000_000.0
-m1, m2 = st.columns(2)
+m1, m2, m3 = st.columns(3)
 m1.metric("อิฐที่ต้องซ่อม (Bricks)", int(s["estimated_missing_bricks"]))
 m2.metric("พื้นที่เสียหาย (Area)", f"{area_m2:.2f} m²")
+m3.metric("ขนาดอิฐในภาพ", f"{int(s['brick_width_px'])}×{int(s['brick_height_px'])} px")
 
-labels = ranking["label"].astype(str).tolist()
-choice = st.selectbox("วัสดุซ่อม (Repair material)", labels, index=0)
-row = ranking[ranking["label"].astype(str) == choice].iloc[0]
-with st.spinner("กำลังสร้างภาพจำลองการซ่อม · Rendering repair…"):
-    preview, schedule, layout = render_repair(img, damage_mask, brick_mask, grid, row)
-st.image(preview, caption=f"{choice} · {int(len(schedule))} modules · {layout}", width="stretch")
-
-st.markdown("**อันดับวัสดุที่เหมาะสม (Material ranking)**")
-top = ranking.head(5)[["rank", "label", "compatibility_score", "rationale"]].rename(
-    columns={"rank": "#", "label": "Material", "compatibility_score": "Score", "rationale": "Why"}
+tab_grid, tab_infill, tab_rhythm, tab_rank, tab_export = st.tabs(
+    ["กริดอิฐ (Grid)", "Infill วัสดุ", "จังหวะปูน (Rhythm)", "อันดับวัสดุ", "ส่งออก (Export)"]
 )
-st.dataframe(top, hide_index=True, width="stretch")
+
+with tab_grid:
+    st.caption(
+        f"Brick body from the blue brick · mortar {int(s['mortar_x_px'])}×{int(s['mortar_y_px'])} px · "
+        f"module step {int(s['step_x_px'])}×{int(s['step_y_px'])} px · bond {s['bond_pattern']}"
+    )
+    st.pyplot(est_fig, clear_figure=True)
+    with st.expander("ตารางกริด (Grid table)"):
+        st.dataframe(summary, hide_index=True, width="stretch")
+        st.dataframe(grid, hide_index=True, width="stretch")
+plt.close("all")
+
+with tab_infill:
+    labels = ranking["label"].astype(str).tolist()
+    choice = st.selectbox("วัสดุซ่อม (Repair material)", labels, index=0, key="material_choice")
+    row = ranking[ranking["label"].astype(str) == choice].iloc[0]
+    v1, v2 = st.columns(2)
+    style_label = v1.radio("แบบภาพ (Style)", list(VIS_STYLES), index=0)
+    layout_mode = v2.selectbox("Grid mode", GRID_MODES, index=0)
+    with st.expander("ตั้งค่าเพิ่มเติม (More settings)"):
+        w1, w2, w3 = st.columns(3)
+        show_grid = w1.checkbox("Show grid lines", value=True)
+        line = w2.selectbox("Line color", list(LINE_COLORS), index=0)
+        show_boundary = w3.checkbox("Show boundary", value=False)
+        w4, w5 = st.columns(2)
+        texture_source = w4.selectbox("Texture source", TEXTURE_SOURCES, index=0)
+        blend_mode = w5.selectbox("Blend mode", BLEND_MODES, index=0)
+        w6, w7 = st.columns(2)
+        full_threshold = w6.slider("Full tile coverage", 0.70, 1.00, 0.95, 0.01)
+        feather = w7.slider("Feather px", 1, 25, 9, 1)
+    vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "style": VIS_STYLES[style_label],
+           "full_threshold": float(full_threshold), "show_grid": bool(show_grid), "line": line,
+           "feather": int(feather), "boundary": bool(show_boundary)}
+    with st.spinner("กำลังสร้างภาพจำลองการซ่อม · Rendering repair…"):
+        preview, schedule, layout = render_repair(img, damage_mask, brick_mask, grid, row, vis)
+    full_tiles = int((schedule["module_type"] == "full_tile").sum()) if not schedule.empty else 0
+    cut_tiles = int((schedule["module_type"] == "cut_tile").sum()) if not schedule.empty else 0
+    t1, t2, t3 = st.columns(3)
+    t1.metric("ชิ้นเต็ม (Full)", full_tiles)
+    t2.metric("ชิ้นตัด (Cut)", cut_tiles)
+    t3.metric("รวม (Total)", int(len(schedule)))
+    st.image(preview, caption=f"{choice} · {layout}", width="stretch")
+    with st.expander("ตารางวัสดุ (Module schedule)"):
+        st.dataframe(schedule, hide_index=True, width="stretch")
+    if st.checkbox("เทียบทุกวัสดุ (Compare all materials)", value=False):
+        cols = st.columns(2)
+        for i, (_, r) in enumerate(ranking.head(6).iterrows()):
+            p, _, _ = render_repair(img, damage_mask, brick_mask, grid, r, vis)
+            hx0, hy0, hx1, hy1 = core.mask_bbox(damage_mask, image_shape=img.shape)
+            pad = max(40, int(0.4 * max(hx1 - hx0, hy1 - hy0)))
+            crop = p[max(0, hy0 - pad):hy1 + pad, max(0, hx0 - pad):hx1 + pad]
+            cols[i % 2].image(crop, caption=f"#{int(r['rank'])} {r['label']} · {float(r['compatibility_score']):.2f}", width="stretch")
+
+with tab_rhythm:
+    try:
+        rhythm_preview, rhythm_fig, rhythm_table, _, _, course_h = core.estimate_mortar_rhythm(
+            img, [damage_mask, brick_mask], 0, 1, reference_bboxes=None,
+        )
+        st.caption("แนวร่องปูนแนวนอนรอบพื้นที่เสียหาย ใช้จัดแนวกริดวัสดุ · Detected horizontal mortar joints near the damage.")
+        st.image(rhythm_preview, caption=f"Course height ≈ {course_h} px", width="stretch")
+        st.pyplot(rhythm_fig, clear_figure=True)
+        with st.expander("ตาราง (Table)"):
+            st.dataframe(rhythm_table, hide_index=True, width="stretch")
+    except Exception as err:
+        st.info(f"ตรวจจังหวะปูนไม่ได้ในภาพนี้ · Mortar rhythm not detected ({err})")
+    plt.close("all")
+
+with tab_rank:
+    top = ranking[["rank", "label", "compatibility_score", "rationale"]].rename(
+        columns={"rank": "#", "label": "Material", "compatibility_score": "Score", "rationale": "Why"}
+    )
+    st.dataframe(top, hide_index=True, width="stretch")
+    st.caption("Ranking is a design aid, not an approval decision.")
+
+with tab_export:
+    stem = f"match_{img_key[:8]}"
+    e1, e2 = st.columns(2)
+    e1.download_button("ภาพซ่อม (PNG)", png_bytes(preview), f"{stem}_{row['material_key']}_repair.png", "image/png")
+    e2.download_button("ภาพวิเคราะห์ (PNG)", png_bytes(overlay), f"{stem}_selection.png", "image/png")
+    e3, e4 = st.columns(2)
+    e3.download_button("ตารางวัสดุ (CSV)", schedule.to_csv(index=False).encode("utf-8-sig"),
+                       f"{stem}_{row['material_key']}_module_schedule.csv", "text/csv")
+    e4.download_button("อันดับวัสดุ (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"),
+                       f"{stem}_material_ranking.csv", "text/csv")
+    st.download_button("สรุปกริดอิฐ (CSV)", summary.to_csv(index=False).encode("utf-8-sig"),
+                       f"{stem}_brick_estimate.csv", "text/csv")
+
 st.caption(
     f"Reference brick {REF_W_MM}×{REF_H_MM} mm · SAM ViT-B point prompts · image read in "
-    f"{st.session_state.get('emb_time', 0):.1f} s. Ranking is a design aid, not an approval decision."
+    f"{st.session_state.get('emb_time', 0):.1f} s."
 )
 
 # 4. AR ------------------------------------------------------------------
