@@ -191,7 +191,17 @@ def bbox_of(mask):
 
 
 def order_damage(masks, scores):
-    return sorted(range(len(masks)), key=lambda i: scores[i], reverse=True)
+    """Prefer the largest confident mask (a damaged patch, not a tiny fragment),
+    but never one that covers most of the photo."""
+    best = max(scores)
+    total = masks[0].size
+
+    def key(i):
+        area = float((masks[i] > 0).sum()) / total
+        ok = scores[i] >= 0.6 * best and area < 0.25
+        return (0 if ok else 1, -area)
+
+    return sorted(range(len(masks)), key=key)
 
 
 def order_brick(masks, scores):
@@ -325,6 +335,15 @@ def labour_for(row):
     return (0, "สืบราคา (no CGD rate)")
 
 
+# Retail market prices (HomePro, checked 28 Nov 2026), converted to ex-VAT (÷1.07)
+# because Factor F already adds VAT. Per piece.
+MARKET_PRICES = {
+    "cotto_tangerine_green_hyg": (round(335 / 10 / 1.07, 2), "ราคาตลาด HomePro ฿335/กล่อง 10 แผ่น (28 พ.ย. 69)"),
+    "mstone_porcelain": (round(999 / 4 / 1.07, 2), "ราคาตลาด HomePro ฿999/กล่อง 4 แผ่น (28 พ.ย. 69)"),
+    "glass_block": (round(50 / 1.07, 2), "ราคาตลาด HomePro ฿50/ก้อน 19x19x8 ซม. (28 พ.ย. 69)"),
+}
+
+
 def material_price_for(row, use_custom=True):
     key = str(row.get("material_key", ""))
     custom = st.session_state.get("custom_prices", {}).get(key) if use_custom else None
@@ -332,6 +351,8 @@ def material_price_for(row, use_custom=True):
         return float(custom), "ราคาที่ผู้ใช้กรอก"
     if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"}:
         return BRICK_PRICE, "สนค. อิฐมอญ 7x16x3.5 ซม."
+    if key in MARKET_PRICES:
+        return MARKET_PRICES[key]
     return 0.0, "สืบราคา"
 
 
