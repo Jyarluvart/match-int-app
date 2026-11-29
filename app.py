@@ -484,20 +484,28 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
     return df
 
 
-# Embodied carbon from TGO-certified products (thaicarbonlabel.tgo.or.th), A1-A3, valid certificates only
-TGO_CEMENT_BAG = (22.4, "บัวเขียว ปูนถุง 50 กก. 22.4 kgCO₂e/ถุง (TGO CFP FY24-121-1511, ถึง 08/05/2570)")
-TGO_AAC_M3 = (220.0, "อิฐมวลเบาตราเพชร G2 220 kgCO₂e/ลบ.ม. (TGO CFP FY25-135-1065)")
+# Embodied carbon (A1-A3 = TGO CFP scope B2B, cradle-to-gate), valid certificates, thaicarbonlabel.tgo.or.th catalog
+TGO_CF = {
+    "cement_bag": (743 * 50 / 1000, "ปูนซีเมนต์ไฮดรอลิก GU ราชสีห์แดงเพาเวอร์แมกซ์ 743 kgCO₂e/ตัน (TGO CFP FY26-645-6629, B2B)"),
+    "sand_bag": (3.64 * 10 / 1000, "ทรายคอนกรีต 3.64 kgCO₂e/ตัน (TGO CFP FY26-654-6653, B2B)"),
+    "aac_m3": (190.0, "อิฐมวลเบาคิวคอน G2 190 kgCO₂e/ลบ.ม. (TGO CFP FY25-244-03-1946, B2B)"),
+    "block_m3": (169.0, "คอนกรีตบล็อก หนา 7 ซม. มอก. 169 kgCO₂e/ลบ.ม. (TGO CFP FY26-543-4835, B2B, คิดปริมาตรภายนอกก้อน)"),
+}
 
 
 def boq_carbon(bd):
-    """kgCO2e of the BOQ lines that have a TGO value, plus which lines have none."""
+    """kgCO2e of the BOQ lines that have a TGO B2B value, plus which lines have none."""
     kg, missing = 0.0, []
     for _, ln in bd.iterrows():
         name, qty = str(ln["รายการ"]), float(ln["จำนวน"])
         if name.startswith("ปูนซีเมนต์ผสม"):
-            kg += qty * TGO_CEMENT_BAG[0]
+            kg += qty * TGO_CF["cement_bag"][0]
+        elif name.startswith("ทรายละเอียด"):
+            kg += qty * TGO_CF["sand_bag"][0]
         elif name.startswith("วัสดุซ่อม อิฐมวลเบา"):
-            kg += qty * 0.20 * 0.60 * 0.075 * TGO_AAC_M3[0]
+            kg += qty * 0.20 * 0.60 * 0.075 * TGO_CF["aac_m3"][0]
+        elif name.startswith("วัสดุซ่อม อิฐบล็อก"):
+            kg += qty * 0.19 * 0.39 * 0.07 * TGO_CF["block_m3"][0]
         elif name.startswith("ค่าแรง") or name.startswith("ดินเหนียว"):
             continue
         else:
@@ -1422,8 +1430,9 @@ with tab_report:
         st.download_button("BOQ comparison (CSV)", comp_df.to_csv(index=False).encode("utf-8-sig"),
                            f"{stem}_BOQ_comparison.csv", "text/csv")
         st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ยังไม่รวมค่าสกัด/รื้อส่วนเสียหาย ค่านั่งร้าน และค่าขนส่ง · Preliminary estimate only.")
-        st.caption("Embodied carbon (A1–A3) จากผลิตภัณฑ์ที่ได้รับฉลากคาร์บอน อบก.: " + TGO_CEMENT_BAG[1] + " · " + TGO_AAC_M3[1]
-                   + " · อิฐมอญ อิฐบล็อก ปูนขาว ทราย ยังไม่พบค่าใน อบก. จึงไม่นับรวม")
+        st.caption("Embodied carbon A1–A3 = คาร์บอนฟุตพริ้นท์ผลิตภัณฑ์ อบก. ขอบเขต B2B (cradle-to-gate) ที่ใบรับรองยังไม่หมดอายุ: "
+                   + " · ".join(v[1] for v in TGO_CF.values())
+                   + " · อิฐมอญ ปูนขาว และปูนก่ออิฐมวลเบา ยังไม่พบค่า B2B ใน อบก. จึงไม่นับรวม")
 
         # Law screening ------------------------------------------------------
         try:
