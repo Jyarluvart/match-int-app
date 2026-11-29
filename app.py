@@ -163,9 +163,13 @@ def predict_masks(emb, points):
 
 
 def predict_brick(emb, pt, img_shape):
-    """Point prompt plus point+box prompts at a few brick-sized scales, so a far-away wall with
-    tiny bricks still yields a one-brick mask instead of a whole course or wall band."""
+    """Ordered brick masks for one tap. Normal case: SAM's point masks in the usual order.
+    Fallback, only when that pick covers >3% of the photo (far wall, tiny bricks): add point+box
+    prompts at brick scales and rank all masks by brick shape, size and how fully they fill their box."""
     masks, scores = predict_masks(emb, [pt])
+    order = order_brick(masks, scores)
+    if float((masks[order[0]] > 0).mean()) <= 0.03:
+        return [masks[i] for i in order]
     predictor = predictor_from_embedding(emb)
     H, W = img_shape[:2]
     ratio = REF_W_MM / REF_H_MM
@@ -181,7 +185,20 @@ def predict_brick(emb, pt, img_shape):
             scores.append(float(sc[0]))
         except Exception:
             pass
-    return masks, scores
+    total = float(masks[0].size)
+    best = max(scores)
+    target = REF_W_MM / REF_H_MM
+
+    def cost(i):
+        box = bbox_of(masks[i])
+        if box is None:
+            return 1e9
+        w, h = box[2] - box[0] + 1, box[3] - box[1] + 1
+        area = float((masks[i] > 0).sum())
+        return (abs(np.log(max(w, 1) / max(h, 1) / target)) + (0.0 if scores[i] >= 0.6 * best else 2.0)
+                + (3.0 if area / total > 0.03 else 0.0) + (1.0 - min(1.0, area / float(w * h))))
+
+    return [masks[i] for i in sorted(range(len(masks)), key=cost)]
 
 
 def bbox_of(mask):
@@ -214,19 +231,14 @@ def order_brick(masks, scores):
     best = max(scores)
     target = REF_W_MM / REF_H_MM
 
-    total = float(masks[0].size)
-
     def cost(i):
         box = bbox_of(masks[i])
         if box is None:
             return 1e9
         w, h = box[2] - box[0] + 1, box[3] - box[1] + 1
         ratio_err = abs(np.log(max(w, 1) / max(h, 1) / target))
-        penalty = 0.0 if scores[i] >= 0.6 * best else 2.0
-        area = float((masks[i] > 0).sum()) / total
-        fill = float((masks[i] > 0).sum()) / float(w * h)  # one brick fills its box; a course band or wall does not
-        size_pen = 3.0 if area > 0.03 else 0.0
-        return ratio_err + penalty + size_pen + (1.0 - min(1.0, fill))
+        penalty = 0.0 if scores[i] >= 0.75 * best else 2.0
+        return ratio_err + penalty
 
     return sorted(range(len(masks)), key=cost)
 
@@ -1028,8 +1040,7 @@ with tab_segment:
             damage_mask = opts[st.session_state["damage_choice"] % len(opts)]
         if st.session_state["brick_pts"]:
             if "brick_opts" not in st.session_state:
-                ms, sc = predict_brick(emb, st.session_state["brick_pts"][-1], img.shape)
-                st.session_state["brick_opts"] = [ms[i] for i in order_brick(ms, sc)]
+                st.session_state["brick_opts"] = predict_brick(emb, st.session_state["brick_pts"][-1], img.shape)
             opts = st.session_state["brick_opts"]
             brick_mask = opts[st.session_state["brick_choice"] % len(opts)]
         overlay = draw_overlay(img, damage_mask, brick_mask, st.session_state["damage_pts"], st.session_state["brick_pts"])
