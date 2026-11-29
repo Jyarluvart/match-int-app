@@ -53,7 +53,8 @@ CKPT_URLS = [
     "https://dl.fbaipublicfiles.com/segment_anything_2/092824/sam2.1_hiera_tiny.pt",
 ]
 MAX_SIDE = 1024           # every photo is resized to this before analysis
-REF_W_MM, REF_H_MM = 200, 50  # reference brick size (same defaults as the workbench)
+REF_W_MM, REF_H_MM = 200, 50  # reference unit size; overwritten by the sidebar (brick 200x50, tile 100x100)
+WALL_TYPE = "brick"
 
 DAMAGE_COLOR = np.array([235, 64, 52], dtype=np.float32)
 BRICK_COLOR = np.array([40, 110, 245], dtype=np.float32)
@@ -110,14 +111,17 @@ def load_base_materials():
 
 
 def load_materials():
-    """Built-in catalog + materials the user added in this session."""
+    """Built-in catalog + materials the user added, limited to the chosen wall type.
+
+    Brick walls only get brick-repair materials (brick units and mortar patches); tile walls only get tiles."""
     import pandas as pd
 
     base = load_base_materials()
     extra = st.session_state.get("custom_materials", [])
-    if not extra:
-        return base
-    return pd.concat([base, pd.DataFrame(extra)], ignore_index=True)
+    df = pd.concat([base, pd.DataFrame(extra)], ignore_index=True) if extra else base
+    if "wall_type" in df.columns:
+        df = df[df["wall_type"].fillna(WALL_TYPE) == WALL_TYPE].reset_index(drop=True)
+    return df
 
 
 # ---------------------------------------------------------------- helpers
@@ -251,9 +255,12 @@ def run_ranking(s):
 
     The workbench score also mixes hand-set conservation / reversibility / visual priors; those have no
     measured evidence behind them yet, so the demo leaves them out."""
+    mats = load_materials()
     ranking = core.compute_material_ranking(
-        load_materials(), int(s["brick_width_px"]), int(s["brick_height_px"]), REF_W_MM, REF_H_MM,
+        mats, int(s["brick_width_px"]), int(s["brick_height_px"]), REF_W_MM, REF_H_MM,
     )
+    mode_of = dict(zip(mats["material_key"], mats["mode"].fillna("")))
+    ranking["mode"] = ranking["material_key"].map(mode_of).fillna("texture_tile")
     ranking["compatibility_score"] = np.sqrt(ranking["scale_fit"].clip(lower=0) * ranking["rhythm_fit"].clip(lower=0)).round(3)
     ranking = ranking.sort_values("compatibility_score", ascending=False).reset_index(drop=True)
     ranking["rank"] = np.arange(1, len(ranking) + 1)
@@ -291,6 +298,16 @@ PRICE_NOTE = (
 BRICK_PRICE = 1.89          # อิฐมอญ 7x16x3.5 ซม. บาท/ก้อน (สนค. เฉลี่ยทั้งประเทศ ส.ค. 2569)
 CEMENT_BAG_PRICE = 154.46   # ปูนซีเมนต์ผสม งานก่อ ฉาบ เท มอก.80 50 กก. (3,089.29 บาท/ตัน / 20)
 MORTAR_BAGS_PER_M2 = 0.20   # assumption, editable
+LIME_BAG_PRICE = round(209 / 1.07, 2)   # ปูนขาว เขาขาว 25 กก. HomePro ฿209 (29 พ.ย. 69), ไม่รวม VAT
+SAND_BAG_PRICE = round(36 / 1.07, 2)    # ทรายละเอียด ONGROUND 10 กก. HomePro ฿36 (29 พ.ย. 69), ไม่รวม VAT
+PATCH_THICK_M = 0.02                    # patch repair thickness 2 cm (assumption, editable in code)
+# Mortar patch mixes by volume, per m3 of patch: (cement kg, lime kg, sand kg, clay m3)
+# 1:3 binder:sand; earthen 2 clay : 3 sand : 1 lime. Bulk densities: cement 1440, lime 560, sand 1500 kg/m3.
+PATCH_MIX = {
+    "cement_mortar": (0.25 * 1440, 0.0, 0.75 * 1500, 0.0, "ปูนซีเมนต์:ทราย 1:3"),
+    "lime_mortar": (0.0, 0.25 * 560, 0.75 * 1500, 0.0, "ปูนขาว:ทราย 1:3"),
+    "earthen_mortar": (0.0, (1 / 6) * 560, 0.5 * 1500, 1 / 3, "ดินเหนียว:ทราย:ปูนขาว 2:3:1"),
+}
 LABOUR = {  # material_key or category -> (บาท/ตร.ม., รายการค่าแรง)
     "masonry": (124, "ก่ออิฐมอญ ชักร่อง แต่งแนวหน้าเดียว"),
     "glass_block": (234, "ก่อบล็อคแก้ว 8\"x8\" เซาะร่องโชว์แนว"),
@@ -305,22 +322,24 @@ def labour_for(row):
     key = str(row.get("material_key", ""))
     cat = str(row.get("category", ""))
     w = float(row.get("width_mm", 0) or 0)
-    if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"} or cat == "original_material_repair":
+    if key in {"original_brick_reference", "thai_clay_brick"} or cat == "original_material_repair":
         return LABOUR["masonry"]
     if key == "glass_block":
         return LABOUR["glass_block"]
-    if key == "lime_mortar" or str(row.get("mode", "")) == "procedural_fill":
+    if key in {"lime_mortar", "cement_mortar", "earthen_mortar"} or str(row.get("mode", "")) == "procedural_fill":
         return LABOUR["plaster"]
     if "porcelain" in key:
         return LABOUR["porcelain"]
     if cat in {"tile", "contemporary_infill"}:
         return LABOUR["small_tile"] if 0 < w <= 160 else LABOUR["tile"]
-    return (0, "สืบราคา (no CGD rate)")
+    return LABOUR["tile"] if WALL_TYPE == "tile" else LABOUR["masonry"]
 
 
 # Retail market prices (HomePro, checked 28 Nov 2026), converted to ex-VAT (÷1.07)
 # because Factor F already adds VAT. Per piece.
 MARKET_PRICES = {
+    "terracotta_tile": (round(2094.23 / 8 / 1.07, 2), "ราคาตลาด HomePro KENZAI 5x20 นิ้ว ฿2,094.23/กล่อง 8 แผ่น (29 พ.ย. 69)"),
+    "blue_ceramic_tile": (round(67 / 36 / 1.07, 2), "ราคาตลาด HomePro โมเสค COTTO 30x30 ฿67/แผ่น = 36 ชิ้น 5x5 ซม. (29 พ.ย. 69)"),
     "cotto_tangerine_green_hyg": (round(335 / 10 / 1.07, 2), "ราคาตลาด HomePro ฿335/กล่อง 10 แผ่น (28 พ.ย. 69)"),
     "mstone_porcelain": (round(999 / 4 / 1.07, 2), "ราคาตลาด HomePro ฿999/กล่อง 4 แผ่น (28 พ.ย. 69)"),
     "glass_block": (round(50 / 1.07, 2), "ราคาตลาด HomePro ฿50/ก้อน 19x19x8 ซม. (28 พ.ย. 69)"),
@@ -332,7 +351,7 @@ def material_price_for(row, use_custom=True):
     custom = st.session_state.get("custom_prices", {}).get(key) if use_custom else None
     if custom is not None:
         return float(custom), "ราคาที่ผู้ใช้กรอก"
-    if key in {"original_brick_reference", "thai_clay_brick", "terracotta_tile"}:
+    if key in {"original_brick_reference", "thai_clay_brick"}:
         return BRICK_PRICE, "สนค. อิฐมอญ 7x16x3.5 ซม."
     if key in MARKET_PRICES:
         return MARKET_PRICES[key]
@@ -370,15 +389,25 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
     lab, lab_name = labour_for(row)
     lines = []
     if procedural:
-        lines.append([f"วัสดุซ่อม {row['label']}", round(area_m2, 3), "ตร.ม.", price, 0.0, price_src])
+        key = str(row.get("material_key", ""))
+        cem, lime, sand, clay, mix = PATCH_MIX.get(key, PATCH_MIX["lime_mortar"])
+        vol = area_m2 * PATCH_THICK_M * (1 + waste_pct / 100.0)
+        note = f"{mix} หนา {PATCH_THICK_M * 100:.0f} ซม."
+        if cem:
+            lines.append(["ปูนซีเมนต์ผสม (50 กก.)", round(vol * cem / 50, 3), "ถุง", CEMENT_BAG_PRICE, 0.0, "สนค. · " + note])
+        if lime:
+            lines.append(["ปูนขาว (25 กก.)", round(vol * lime / 25, 3), "ถุง", LIME_BAG_PRICE, 0.0, "HomePro เขาขาว ฿209 · " + note])
+        if sand:
+            lines.append(["ทรายละเอียด (10 กก.)", round(vol * sand / 10, 3), "ถุง", SAND_BAG_PRICE, 0.0, "HomePro ONGROUND ฿36"])
+        if clay:
+            lines.append(["ดินเหนียว (จากแหล่งในพื้นที่)", round(vol * clay, 4), "ลบ.ม.", 0.0, 0.0, "ดินในพื้นที่ ไม่มีค่าวัสดุ"])
     else:
         qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
         lines.append([f"วัสดุซ่อม {row['label']} (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
-    if lab_name == LABOUR["masonry"][1] or procedural:
+    if lab_name == LABOUR["masonry"][1] and not procedural:
         lines.append(["ปูนซีเมนต์ผสม งานก่อ/ฉาบ (50 กก.)", round(area_m2 * mortar_bags_m2, 2), "ถุง",
                       CEMENT_BAG_PRICE, 0.0, "สนค. เฉลี่ยทั้งประเทศ"])
-    lines.append([f"ค่าแรง {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab),
-                  "กรมบัญชีกลาง ว 480" if lab else "สืบราคา"])
+    lines.append([f"ค่าแรง {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab), "กรมบัญชีกลาง ว 480"])
     df = pd.DataFrame(lines, columns=["รายการ", "จำนวน", "หน่วย", "ค่าวัสดุ/หน่วย", "ค่าแรง/หน่วย", "หมายเหตุ"])
     df.insert(0, "ลำดับ", range(1, len(df) + 1))
     return df
@@ -814,6 +843,14 @@ def use_demo_wall():
 
 
 with st.sidebar:
+    st.subheader("Wall type")
+    wall_label = st.radio("ประเภทผนัง · Wall type", ["ผนังอิฐ · Brick wall", "ผนังกระเบื้อง · Tile wall"], index=0,
+                          help="Brick walls are repaired with brick units and mortar patches; tile walls with tiles.")
+    WALL_TYPE = "tile" if "Tile" in wall_label else "brick"
+    _ref_default = (200, 50) if WALL_TYPE == "brick" else (100, 100)
+    _rc1, _rc2 = st.columns(2)
+    REF_W_MM = int(_rc1.number_input("Ref. unit W mm", 10, 2000, _ref_default[0], 5, key=f"ref_w_{WALL_TYPE}"))
+    REF_H_MM = int(_rc2.number_input("Ref. unit H mm", 10, 2000, _ref_default[1], 5, key=f"ref_h_{WALL_TYPE}"))
     st.subheader("Brick grid")
     bond = st.selectbox("Brick bond pattern", core.BOND_PATTERNS[:7], index=0)
     for _k, _v in GRID_DEFAULTS.items():
@@ -853,7 +890,7 @@ with st.sidebar:
                 st.session_state.setdefault("custom_materials", []).append({
                     "material_key": key, "label": new_label, "source": "user_catalog", "category": new_cat,
                     "mode": "texture_tile", "width_mm": float(new_w), "height_mm": float(new_h),
-                    "texture_file": tex_path.name, "resolved_texture": str(tex_path),
+                    "texture_file": tex_path.name, "resolved_texture": str(tex_path), "wall_type": WALL_TYPE,
                 })
                 if new_price > 0:
                     st.session_state.setdefault("custom_prices", {})[key] = float(new_price)
@@ -1172,7 +1209,7 @@ with tab_report:
             missing = (bd["หมายเหตุ"] == "สืบราคา").any()
             comp.append({
                 "อันดับ": int(r["rank"]), "วัสดุ": r["label"], "Size fit": float(r["compatibility_score"]),
-                "จำนวนชิ้น": None if str(r.get("mode", "")) == "procedural_fill" else pcs, "ค่าวัสดุ": round(float(bd["ค่าวัสดุ (บาท)"].sum()), 2),
+                "จำนวนชิ้น": "งานฉาบซ่อม" if str(r.get("mode", "")) == "procedural_fill" else str(pcs), "ค่าวัสดุ": round(float(bd["ค่าวัสดุ (บาท)"].sum()), 2),
                 "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
                 "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
                 "สถานะราคา": "⚠️ สืบราคา" if missing else "✓ ครบ",

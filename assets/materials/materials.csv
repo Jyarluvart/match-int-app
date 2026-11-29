@@ -1,13 +1,9 @@
-material_key,label,source,category,mode,width_mm,height_mm,texture_file
-terracotta_tile,Terracotta tile,PB16,masonry_substitute,texture_tile,50.0,200.0,terracotta.jpg
-cast_stone_panel,Cast stone panel,PB16,masonry_substitute,texture_tile,300.0,300.0,cast_stone.jpg
-precast_concrete,Precast concrete panel,PB16,masonry_substitute,texture_tile,300.0,300.0,precast.jpg
-frc_panel,Fiber reinforced concrete,PB16,masonry_substitute,texture_tile,300.0,300.0,frc.jpg
-gfrp_panel,Glass fiber reinforced polymer,PB16,masonry_substitute,texture_tile,300.0,300.0,gfrp.jpg
-blue_ceramic_tile,Blue ceramic tile,custom,contemporary_infill,texture_tile,50.0,50.0,blue_tile.jpg
-glass_block,Glass block,custom,contemporary_infill,texture_tile,190.0,190.0,glass_block.jpg
-lime_mortar,Lime mortar patch,traditional,compatible_repair,procedural_fill,0.0,0.0,
-cotto_tangerine_green_hyg,COTTO Tangerine Green (HYG),user_catalog,tile,texture_tile,250.0,400.0,cotto_tangerine_green_hyg.jpg
-thai_clay_brick,อิฐมอญ 7x16x3.5 ซม. (Thai clay brick),TPSO price list,masonry_substitute,texture_tile,160.0,35.0,Red terracotta.jpg
-mstone_porcelain,M-STONE glazed porcelain,user_catalog,tile,texture_tile,600.0,600.0,M-STONE GLAZED PORCELAIN.jpg
-crete_stone_porcelain,CRETE STONE glazed porcelain,user_catalog,tile,texture_tile,600.0,600.0,CRETE STONE.GLAZED PORCELAIN.png
+material_key,label,source,category,mode,width_mm,height_mm,texture_file,wall_type
+thai_clay_brick,อิฐมอญ 7x16x3.5 ซม. (Thai clay brick),TPSO price list,masonry_substitute,texture_tile,160.0,35.0,Red terracotta.jpg,brick
+lime_mortar,Lime mortar patch (ปูนหมัก/ปูนขาว),traditional,compatible_repair,procedural_fill,0.0,0.0,lime_mortar.jpg,brick
+cement_mortar,Cement mortar patch (ปูนซีเมนต์),common repair,compatible_repair,procedural_fill,0.0,0.0,cement_mortar.jpg,brick
+earthen_mortar,Earthen patch (ดินผสมปูนขาว),traditional,compatible_repair,procedural_fill,0.0,0.0,earthen_mortar.jpg,brick
+terracotta_tile,กระเบื้องดินเผา 5x20 นิ้ว (Terracotta tile),HomePro,tile,texture_tile,140.0,510.0,terracotta.jpg,tile
+blue_ceramic_tile,Blue ceramic mosaic 5x5 ซม.,HomePro,tile,texture_tile,50.0,50.0,blue_tile.jpg,tile
+cotto_tangerine_green_hyg,COTTO Tangerine Green (HYG),user_catalog,tile,texture_tile,250.0,400.0,cotto_tangerine_green_hyg.jpg,tile
+mstone_porcelain,M-STONE glazed porcelain,user_catalog,tile,texture_tile,600.0,600.0,M-STONE GLAZED PORCELAIN.jpg,tile
