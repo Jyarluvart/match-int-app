@@ -298,6 +298,7 @@ PRICE_NOTE = (
 BRICK_PRICE = 1.89          # อิฐมอญ 7x16x3.5 ซม. บาท/ก้อน (สนค. เฉลี่ยทั้งประเทศ ส.ค. 2569)
 CEMENT_BAG_PRICE = 154.46   # ปูนซีเมนต์ผสม งานก่อ ฉาบ เท มอก.80 50 กก. (3,089.29 บาท/ตัน / 20)
 MORTAR_BAGS_PER_M2 = 0.20   # assumption, editable
+AAC_MORTAR_BAGS_M2 = 0.40  # thin-bed mortar for AAC (assumption, editable in code)
 LIME_BAG_PRICE = round(209 / 1.07, 2)   # ปูนขาว เขาขาว 25 กก. HomePro ฿209 (29 พ.ย. 69), ไม่รวม VAT
 SAND_BAG_PRICE = round(36 / 1.07, 2)    # ทรายละเอียด ONGROUND 10 กก. HomePro ฿36 (29 พ.ย. 69), ไม่รวม VAT
 PATCH_THICK_M = 0.02                    # patch repair thickness 2 cm (assumption, editable in code)
@@ -310,6 +311,8 @@ PATCH_MIX = {
 }
 LABOUR = {  # material_key or category -> (บาท/ตร.ม., รายการค่าแรง)
     "masonry": (124, "ก่ออิฐมอญ ชักร่อง แต่งแนวหน้าเดียว"),
+    "aac": (73, "ก่ออิฐมวลเบา ขนาด 0.20x0.60x0.075 ม."),
+    "block": (93, "ก่อคอนกรีตบล๊อก ขนาด 0.19x0.39x0.07 ม."),
     "glass_block": (234, "ก่อบล็อคแก้ว 8\"x8\" เซาะร่องโชว์แนว"),
     "small_tile": (206, "บุกระเบื้องเซรามิก 4\"x4\"–6\"x6\""),
     "tile": (184, "บุกระเบื้องเซรามิก 12\"x24\" ขึ้นไป"),
@@ -326,6 +329,10 @@ def labour_for(row):
         return LABOUR["masonry"]
     if key == "glass_block":
         return LABOUR["glass_block"]
+    if key == "aac_block":
+        return LABOUR["aac"]
+    if key == "concrete_block":
+        return LABOUR["block"]
     if key in {"lime_mortar", "cement_mortar", "earthen_mortar"} or str(row.get("mode", "")) == "procedural_fill":
         return LABOUR["plaster"]
     if "porcelain" in key:
@@ -338,6 +345,8 @@ def labour_for(row):
 # Retail market prices (HomePro, checked 28 Nov 2026), converted to ex-VAT (÷1.07)
 # because Factor F already adds VAT. Per piece.
 MARKET_PRICES = {
+    "aac_block": (round(45 / 1.07, 2), "HomePro อิฐมวลเบา DIAMOND 20x60x7.5 ฿22.25–45 ตามพื้นที่ ใช้ค่าสูง ฿45 (29 พ.ย. 69)"),
+    "concrete_block": (round(13 / 1.07, 2), "HomePro อิฐบล็อก DSQUARE 19x39x7 ฿6–13 ตามพื้นที่ ใช้ค่าสูง ฿13 (29 พ.ย. 69)"),
     "terracotta_tile": (round(2094.23 / 8 / 1.07, 2), "ราคาตลาด HomePro KENZAI 5x20 นิ้ว ฿2,094.23/กล่อง 8 แผ่น (29 พ.ย. 69)"),
     "blue_ceramic_tile": (round(67 / 36 / 1.07, 2), "ราคาตลาด HomePro โมเสค COTTO 30x30 ฿67/แผ่น = 36 ชิ้น 5x5 ซม. (29 พ.ย. 69)"),
     "cotto_tangerine_green_hyg": (round(335 / 10 / 1.07, 2), "ราคาตลาด HomePro ฿335/กล่อง 10 แผ่น (28 พ.ย. 69)"),
@@ -404,7 +413,10 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
     else:
         qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
         lines.append([f"วัสดุซ่อม {row['label']} (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
-    if lab_name == LABOUR["masonry"][1] and not procedural:
+    if str(row.get("material_key", "")) == "aac_block" and not procedural:
+        lines.append(["ปูนก่ออิฐมวลเบา (20 กก.)", round(area_m2 * AAC_MORTAR_BAGS_M2, 2), "ถุง",
+                      round(200 / 1.07, 2), 0.0, "HomePro จิงโจ้ 2 IN 1 ฿129–200 ใช้ค่าสูง · 0.4 ถุง/ตร.ม. (สมมติฐาน)"])
+    elif lab_name in {LABOUR["masonry"][1], LABOUR["block"][1]} and not procedural:
         lines.append(["ปูนซีเมนต์ผสม งานก่อ/ฉาบ (50 กก.)", round(area_m2 * mortar_bags_m2, 2), "ถุง",
                       CEMENT_BAG_PRICE, 0.0, "สนค. เฉลี่ยทั้งประเทศ"])
     lines.append([f"ค่าแรง {lab_name}", round(area_m2, 3), "ตร.ม.", 0.0, float(lab), "กรมบัญชีกลาง ว 480"])

@@ -1,5 +1,7 @@
 material_key,label,source,category,mode,width_mm,height_mm,texture_file,wall_type
 thai_clay_brick,อิฐมอญ 7x16x3.5 ซม. (Thai clay brick),TPSO price list,masonry_substitute,texture_tile,160.0,35.0,Red terracotta.jpg,brick
+aac_block,อิฐมวลเบา 20x60x7.5 ซม. (AAC block),HomePro,masonry_substitute,texture_tile,600.0,200.0,aac_block.jpg,brick
+concrete_block,อิฐบล็อก 19x39x7 ซม. (Concrete block),HomePro,masonry_substitute,texture_tile,390.0,190.0,concrete_block.jpg,brick
 lime_mortar,Lime mortar patch (ปูนหมัก/ปูนขาว),traditional,compatible_repair,procedural_fill,0.0,0.0,lime_mortar.jpg,brick
 cement_mortar,Cement mortar patch (ปูนซีเมนต์),common repair,compatible_repair,procedural_fill,0.0,0.0,cement_mortar.jpg,brick
 earthen_mortar,Earthen patch (ดินผสมปูนขาว),traditional,compatible_repair,procedural_fill,0.0,0.0,earthen_mortar.jpg,brick
