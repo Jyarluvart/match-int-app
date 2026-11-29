@@ -53,7 +53,8 @@ def screen(material_key, wall_type, structural, rho_new, rho_old, repair_area_m2
     if same:
         return "ok", "ข้อ 1(2)", "วัสดุชนิดเดียวกับของเดิม — ไม่ถือเป็นการดัดแปลง", dpct
     if dpct <= LIMIT_PCT:
-        return "ok", "ข้อ 1(2)", f"น้ำหนักเปลี่ยน {dpct:+.2f}% (ไม่เกิน +10%) — ไม่ถือเป็นการดัดแปลง", dpct
+        chg = f"น้ำหนักลดลง {abs(dpct):.2f}%" if dpct < 0 else f"น้ำหนักเพิ่ม {dpct:.2f}%"
+        return "ok", "ข้อ 1(2)", f"{chg} (เกณฑ์: เพิ่มได้ไม่เกิน 10%) — ไม่ถือเป็นการดัดแปลง", dpct
     return "permit", "ข้อ 1(2) ไม่เข้าข่าย", f"น้ำหนักเพิ่ม {dpct:+.2f}% (เกิน +10%) — ถือเป็นการดัดแปลง ต้องขออนุญาต", dpct
 
 
