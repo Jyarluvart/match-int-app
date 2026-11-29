@@ -753,6 +753,17 @@ st.markdown(
     div[role="tablist"] > div[role="tab"]:nth-child(2)::before { content: "2 ANALYZE"; }
     div[role="tablist"] > div[role="tab"]:nth-child(4)::before { content: "3 PLAN"; }
     div[role="tablist"] > div[role="tab"]:nth-child(6)::before { content: "4 REPORT"; }
+    div[role="tablist"] > div[role="tab"][aria-selected="true"] {
+        background: var(--ph) !important; color: #fff !important; border-radius: 9px 9px 0 0;
+        border-bottom: 0 !important; padding-left: 12px !important;
+    }
+    div[role="tablist"] > div[role="tab"][aria-selected="true"] p { color: #fff !important; font-weight: 700; }
+    div[role="tablist"] > div[role="tab"]:hover { background: rgba(0,0,0,.04); border-radius: 9px 9px 0 0; }
+    div.stButton > button, div[data-testid="stButton"] > button, div[data-testid="stDownloadButton"] > button {
+        border-radius: 9px !important;
+    }
+    [data-testid="stMetric"] { border-radius: 14px !important; }
+    div[data-testid="stImage"] { border-radius: 14px !important; }
     div[role="tablist"] > div[role="tab"]::before {
         position: absolute; top: -21px; left: 2px; font-size: 0.66rem; font-weight: 700;
         letter-spacing: 0.08em; color: var(--ph); white-space: nowrap;
@@ -884,28 +895,69 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
+_HERO_BG = (Path(__file__).parent / "assets" / "hero_bg.txt").read_text().strip()
 st.markdown(
-    """
-    <div class="gmasf-appbar">
-        <div class="gmasf-brandline">
-            <span class="match-kicker">MATCH / Material compatibility</span>
-            <span class="match-title">Repair with context.</span>
-            <span class="match-subtitle"><b>Intelligent Material Compatibility and Repair Planning Platform.</b> Map damage, reconstruct masonry geometry, compare compatible materials, and prepare evidence for a responsible intervention.</span>
-        </div>
-        <div class="gmasf-stepbar" aria-label="Workflow">
-            <span class="gmasf-step ph1"><strong>1 SCAN</strong>Capture</span>
-            <span class="gmasf-step ph2"><strong>2 ANALYZE</strong>Segment · Estimate</span>
-            <span class="gmasf-step ph3"><strong>3 PLAN</strong>Compare · Adaptive reuse</span>
-            <span class="gmasf-step ph4"><strong>4 REPORT</strong>Report · AR</span>
+    f"""
+    <style>
+    .mx-hero {{
+        position: relative; overflow: hidden; border-radius: 18px; margin: 4px 0 18px 0;
+        padding: 34px 34px 26px 34px; color: #fff;
+        background: linear-gradient(100deg, rgba(20,22,26,.92) 0%, rgba(20,22,26,.78) 48%, rgba(20,22,26,.35) 100%),
+                    url("data:image/jpeg;base64,{_HERO_BG}") center/cover;
+        box-shadow: 0 10px 30px rgba(20,20,20,.18);
+    }}
+    .mx-kicker {{ font-size:.72rem; letter-spacing:.16em; text-transform:uppercase; color:#e9b49f; font-weight:700; }}
+    .mx-title {{ font-size: clamp(2rem, 4.4vw, 3.6rem); line-height:1.0; font-weight:760; margin:8px 0 10px 0; color:#fff; }}
+    .mx-sub {{ max-width: 640px; color: rgba(255,255,255,.86); line-height:1.55; font-size:.98rem; }}
+    .mx-chips {{ display:flex; flex-wrap:wrap; gap:8px; margin-top:16px; }}
+    .mx-chip {{ font-size:.78rem; padding:5px 11px; border-radius:999px; background:rgba(255,255,255,.12);
+               border:1px solid rgba(255,255,255,.22); color:#fff; backdrop-filter: blur(4px); white-space:nowrap; }}
+    .mx-flow {{ display:grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap:12px; margin: 0 0 14px 0; }}
+    .mx-step {{ position:relative; background:#fff; border:1px solid #ebe5da; border-radius:14px; padding:14px 14px 12px 14px;
+               border-top:4px solid var(--ph); box-shadow: 0 2px 8px rgba(30,30,30,.04); }}
+    .mx-step:not(:last-child)::after {{ content:"→"; position:absolute; right:-12px; top:38%; color:#b8b1a6; font-size:1rem; z-index:2; }}
+    .mx-step .n {{ display:inline-flex; width:26px; height:26px; border-radius:50%; align-items:center; justify-content:center;
+                  background:var(--ph); color:#fff; font-weight:800; font-size:.8rem; margin-right:8px; }}
+    .mx-step .t {{ font-weight:800; letter-spacing:.08em; font-size:.8rem; color:var(--ph); }}
+    .mx-step .d {{ display:block; margin-top:8px; color:#4b5158; font-size:.84rem; line-height:1.45; }}
+    .mx-step .tabs {{ display:block; margin-top:8px; font-size:.72rem; color:#8a8f95; }}
+    .ph1 {{ --ph:#6d7f8f; }} .ph2 {{ --ph:#3d5a80; }} .ph3 {{ --ph:#b5523b; }} .ph4 {{ --ph:#2f6b4f; }}
+    .mx-phase {{ display:flex; align-items:center; gap:10px; margin: 2px 0 10px 0; }}
+    .mx-phase .pill {{ background:var(--ph); color:#fff; font-weight:800; font-size:.7rem; letter-spacing:.1em;
+                      padding:4px 10px; border-radius:999px; }}
+    .mx-phase .hint {{ color:#5d636a; font-size:.9rem; }}
+    @media (max-width: 760px) {{
+        .mx-hero {{ padding: 24px 20px 20px 20px; border-radius: 14px; }}
+        .mx-flow {{ grid-template-columns: 1fr 1fr; }}
+        .mx-step:nth-child(2)::after {{ display:none; }}
+        .mx-step .d {{ display:none; }}
+        .mx-step {{ padding: 10px 12px; }}
+        .mx-chip:nth-child(n+5) {{ display:none; }}
+        .mx-sub {{ font-size: .9rem; }}
+    }}
+    </style>
+    <div class="mx-hero">
+        <div class="mx-kicker">MATCH · Material compatibility</div>
+        <div class="mx-title">Repair with context.</div>
+        <div class="mx-sub"><b>Intelligent Material Compatibility and Repair Planning Platform.</b>
+        จากภาพถ่ายผนังหนึ่งภาพ สู่แผนซ่อมที่วัดได้ — ตรวจความเสียหาย นับอิฐที่ขาด เทียบวัสดุ ประมาณราคา และดูผลบนผนังจริงด้วย AR</div>
+        <div class="mx-chips">
+            <span class="mx-chip">📷 Phone photo</span><span class="mx-chip">🧠 SAM 2.1 segmentation</span>
+            <span class="mx-chip">🧱 Brick &amp; tile walls</span><span class="mx-chip">💰 Thai BOQ (ปร.4/ปร.5)</span>
+            <span class="mx-chip">⚖️ กฎกระทรวงฉบับที่ 11</span><span class="mx-chip">🌱 TGO carbon</span>
+            <span class="mx-chip">📐 DXF / IFC</span><span class="mx-chip">📱 AR on site</span>
         </div>
     </div>
-    <div class="match-quickbar">
-        <div class="match-card"><b>Damage Area</b><span>Tap-to-segment SAM 2.1 repair mask from a phone photo.</span></div>
-        <div class="match-card"><b>Missing Material</b><span>Geometry-aware module count and quantity schedule.</span></div>
-        <div class="match-card"><b>Material Match</b><span>Alternatives compared by size fit to the existing brick, repair preview and BOQ cost.</span></div>
-        <div class="match-card"><b>Export Evidence</b><span>Images and CSV schedules for review, plus AR on site.</span></div>
+    <div class="mx-flow">
+        <div class="mx-step ph1"><span class="n">1</span><span class="t">SCAN</span>
+            <span class="d">ถ่ายภาพผนังด้วยมือถือ หรือใช้ภาพตัวอย่าง</span><span class="tabs">Capture</span></div>
+        <div class="mx-step ph2"><span class="n">2</span><span class="t">ANALYZE</span>
+            <span class="d">แตะจุดเสียหายและอิฐดี 1 ก้อน — AI หาขอบเขตและจำนวนอิฐที่ขาด</span><span class="tabs">Segment · Estimate</span></div>
+        <div class="mx-step ph3"><span class="n">3</span><span class="t">PLAN</span>
+            <span class="d">เทียบวัสดุซ่อม และทางเลือก adaptive reuse พร้อมตรวจกฎหมายและคาร์บอน</span><span class="tabs">Compare · Adaptive reuse</span></div>
+        <div class="mx-step ph4"><span class="n">4</span><span class="t">REPORT</span>
+            <span class="d">BOQ ราคากลาง ไฟล์ CAD/BIM และดูผลซ่อมบนผนังจริงด้วย AR</span><span class="tabs">Report · AR Preview</span></div>
     </div>
-    <div class="gmasf-phone-note">Open on any phone: take a photo of the wall, tap the damage, tap one good brick, then review the repair plan and AR.</div>
     """,
     unsafe_allow_html=True,
 )
@@ -997,6 +1049,7 @@ NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐท�
 # 01 Capture ---------------------------------------------------------------
 img = None
 with tab_capture:
+    st.markdown('<div class="mx-phase ph1"><span class="pill">1 SCAN</span><span class="hint">ถ่ายภาพผนัง หรือกดใช้ภาพตัวอย่าง</span></div>', unsafe_allow_html=True)
     st.subheader("Capture the wall")
     st.markdown('<div class="match-section-note">บนมือถือ แตะ <b>Upload</b> แล้วเลือก <b>ถ่ายภาพ / Take Photo</b> · On a phone, tap Upload and choose Take Photo.</div>', unsafe_allow_html=True)
     photo = st.file_uploader("Upload wall image", type=["jpg", "jpeg", "png", "webp", "heic"], on_change=own_photo)
@@ -1035,6 +1088,7 @@ img_key = st.session_state.get("img_key", "none")
 damage_mask = brick_mask = None
 overlay = None
 with tab_segment:
+    st.markdown('<div class="mx-phase ph2"><span class="pill">2 ANALYZE</span><span class="hint">แตะ 🔴 จุดเสียหาย แล้วแตะ 🔵 อิฐที่ดี 1 ก้อน</span></div>', unsafe_allow_html=True)
     st.subheader("Segment damage and reference brick")
     if img is None or emb is None:
         st.info(NEED_PHOTO)
@@ -1109,6 +1163,7 @@ if ready:
 
 # 03 Estimate --------------------------------------------------------------
 with tab_estimate:
+    st.markdown('<div class="mx-phase ph2"><span class="pill">2 ANALYZE</span><span class="hint">ตารางอิฐและจำนวนก้อนที่ต้องซ่อม</span></div>', unsafe_allow_html=True)
     st.subheader("Brick estimate and mortar rhythm")
     if analysis_error is not None:
         st.error(f"วิเคราะห์ไม่สำเร็จ ลองแตะใหม่ · Analysis failed, try tapping again. ({analysis_error})")
@@ -1150,6 +1205,7 @@ preview = schedule = row = None
 choice = ""
 piece_counts = {}
 with tab_compare:
+    st.markdown('<div class="mx-phase ph3"><span class="pill">3 PLAN</span><span class="hint">เทียบวัสดุซ่อมและภาพผลซ่อม</span></div>', unsafe_allow_html=True)
     st.subheader("Material recommendation and infill")
     if not ready:
         st.info(NEED_TAPS)
@@ -1208,6 +1264,7 @@ with tab_compare:
 
 # 05 Report ----------------------------------------------------------------
 with tab_report:
+    st.markdown('<div class="mx-phase ph4"><span class="pill">4 REPORT</span><span class="hint">ดาวน์โหลดผล BOQ ราคากลาง CAD/BIM และตรวจกฎหมาย</span></div>', unsafe_allow_html=True)
     st.subheader("Export evidence")
     if not ready or preview is None:
         st.info(NEED_TAPS)
@@ -1405,6 +1462,7 @@ with tab_report:
 
 # AR Preview ---------------------------------------------------------------
 with tab_ar:
+    st.markdown('<div class="mx-phase ph4"><span class="pill">4 REPORT</span><span class="hint">ส่องผนังจริงด้วยกล้องเพื่อดูผลซ่อม</span></div>', unsafe_allow_html=True)
     st.subheader("AR Preview")
     if not ready or preview is None:
         st.info(NEED_TAPS)
@@ -1430,6 +1488,7 @@ with tab_ar:
 
 # 04b Adaptive reuse -----------------------------------------------------------
 with tab_adapt:
+    st.markdown('<div class="mx-phase ph3"><span class="pill">3 PLAN</span><span class="hint">วาดกรอบเพื่อเปลี่ยนบางส่วนของผนัง — กฎหมายและคาร์บอน</span></div>', unsafe_allow_html=True)
     st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
     st.caption("วาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
                "และ embodied carbon (ค่าจาก TGO) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
