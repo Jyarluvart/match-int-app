@@ -19,6 +19,14 @@ MATERIALS = {
     "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, None, "ไม่มีค่าใน TGO CFP list"),
 }
 LABEL_TO_KEY = {v[0]: k for k, v in MATERIALS.items()}
+# what is inside the box today: label, density kg/m3 (None = the wall values), thickness mm
+OLD = {
+    "wall": ("ผนังเดิม (ตามค่าผนังด้านล่าง)", None, None),
+    "timber_board": ("แผ่นไม้ปิดช่องเดิม (25 มม.)", 650.0, 25.0),
+    "glass_old": ("กระจกเดิม (6 มม.)", 2500.0, 6.0),
+    "open_old": ("ช่องเปิดเดิม (ว่าง)", 0.0, 0.0),
+}
+OLD_LABEL_TO_KEY = {v[0]: k for k, v in OLD.items()}
 LIMIT_PCT = 10.0
 
 
@@ -31,7 +39,11 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
         h_mm = abs(r["y1"] - r["y0"]) * my
         area = w_mm * h_mm / 1e6
         label, rho, thk0, ef, src = MATERIALS[r["key"]]
-        old_kg = area * wall["thk_mm"] / 1000.0 * wall["rho"]
+        okey = r.get("old", "wall")
+        olabel, orho, othk = OLD[okey]
+        if orho is None:
+            orho, othk = wall["rho"], wall["thk_mm"]
+        old_kg = area * othk / 1000.0 * orho
         if r["key"] == "keep":
             new_kg, co2 = old_kg, 0.0
         else:
@@ -39,18 +51,22 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
             new_kg = area * thk / 1000.0 * rho
             co2 = None if ef is None else new_kg * ef
         out.append({
-            "พื้นที่": f"R{i}", "วัสดุใหม่": label, "กว้าง×สูง (ม.)": f"{w_mm/1000:.2f}×{h_mm/1000:.2f}",
+            "พื้นที่": f"R{i}", "วัสดุเดิม": olabel, "วัสดุใหม่": label, "กว้าง×สูง (ม.)": f"{w_mm/1000:.2f}×{h_mm/1000:.2f}",
             "พื้นที่ (ตร.ม.)": round(area, 3), "% ของผนัง": round(100 * area / max(1e-9, wall["area_m2"]), 2),
             "น้ำหนักเดิม (กก.)": round(old_kg, 1), "น้ำหนักใหม่ (กก.)": round(new_kg, 1),
             "เปลี่ยน (กก.)": round(new_kg - old_kg, 1),
             "Embodied carbon (kgCO₂e)": None if co2 is None else round(co2, 2), "แหล่งค่าคาร์บอน": src,
             "_changed": r["key"] != "keep", "_opening": r["key"] == "opening",
+            "_area": area, "_old_is_wall": okey == "wall", "_old_kg": old_kg,
         })
     return out
 
 
 def verdict(rows, wall, structural):
-    wall_kg = wall["area_m2"] * wall["thk_mm"] / 1000.0 * wall["rho"]
+    # existing wall weight: masonry everywhere except boxes whose current infill is something else
+    other = [r for r in rows if not r["_old_is_wall"]]
+    wall_kg = (max(0.0, wall["area_m2"] - sum(r["_area"] for r in other)) * wall["thk_mm"] / 1000.0 * wall["rho"]
+               + sum(r["_old_kg"] for r in other))
     d_kg = sum(r["เปลี่ยน (กก.)"] for r in rows)
     d_pct = 100.0 * d_kg / max(1e-9, wall_kg)
     area_pct = sum(r["% ของผนัง"] for r in rows if r["_changed"])

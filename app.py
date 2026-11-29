@@ -1514,13 +1514,23 @@ with tab_adapt:
                     regions[i]["key"], regions[i]["thk"] = k, adaptive.MATERIALS[k][2]
                     st.session_state[vk] += 1
 
-            a0, a1, a2, a3 = st.columns([0.8, 2, 1, 1])
+            def _apply_old():
+                k = adaptive.OLD_LABEL_TO_KEY[st.session_state["adapt_old"]]
+                tgt = st.session_state.get(f"adapt_sel_{len(regions)}")
+                if regions:
+                    i = sel_options.index(tgt) if tgt in sel_options else len(regions) - 1
+                    regions[i]["old"] = k
+                    st.session_state[vk] += 1
+
+            a0, a1, a4, a2, a3 = st.columns([0.8, 1.7, 1.5, 0.8, 0.8])
             if regions:
                 a0.selectbox("กรอบที่เลือก", sel_options, index=len(sel_options) - 1, key=f"adapt_sel_{len(regions)}")
             else:
                 a0.selectbox("กรอบที่เลือก", ["—"], disabled=True, key="adapt_sel_none")
             next_label = a1.selectbox("วัสดุ (ของกรอบที่เลือก และกรอบถัดไป)", labels, index=1, key="adapt_next",
                                       on_change=_apply_material)
+            a4.selectbox("วัสดุเดิมในกรอบ (ตอนนี้เป็นอะไร)", [v[0] for v in adaptive.OLD.values()], key="adapt_old",
+                         on_change=_apply_old, help="เช่น ช่องหน้าต่างที่ปิดด้วยแผ่นไม้ — น้ำหนักเดิมจะคิดจากวัสดุนี้แทนอิฐ")
             if a2.button("ลบกรอบล่าสุด", width="stretch") and regions:
                 regions.pop(); st.session_state.pop(pk, None)
             if a3.button("ล้างทั้งหมด", width="stretch"):
@@ -1546,7 +1556,8 @@ with tab_adapt:
                 else:
                     key = adaptive.LABEL_TO_KEY[next_label]
                     regions.append({"x0": p0[0], "y0": p0[1], "x1": pt[0], "y1": pt[1], "key": key,
-                                    "thk": adaptive.MATERIALS[key][2]})
+                                    "thk": adaptive.MATERIALS[key][2],
+                                    "old": adaptive.OLD_LABEL_TO_KEY.get(st.session_state.get("adapt_old"), "wall")})
                     st.session_state.pop(pk, None)
                 st.rerun()
 
@@ -1578,7 +1589,8 @@ with tab_adapt:
                 co2 = [r["Embodied carbon (kgCO₂e)"] for r in rows if r["_changed"]]
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("พื้นที่ที่เปลี่ยน (% ของผนัง)", f"{area_pct:.2f}%")
-                m2.metric("น้ำหนักผนังเปลี่ยน", f"{d_pct:+.2f}%", help="เทียบกับน้ำหนักผนังทั้งแผงเดิม (ค่าระวังไว้ก่อน)")
+                m2.metric("น้ำหนักผนัง", ("ลดลง " if d_pct < 0 else "เพิ่มขึ้น ") + f"{abs(d_pct):.2f}%",
+                          help="เทียบกับน้ำหนักผนังทั้งแผงเดิม · เกณฑ์ข้อ 1(2)–(3): เพิ่มขึ้นได้ไม่เกิน 10%")
                 known = [c for c in co2 if c is not None]
                 co2_txt = "ไม่มีค่าใน TGO" if co2 and not known else f"{sum(known):,.1f} kgCO₂e" + (" *" if None in co2 else "")
                 m3.metric("Embodied carbon วัสดุใหม่", co2_txt,
@@ -1590,7 +1602,7 @@ with tab_adapt:
                 if reuse:
                     for n in law_check.REUSE_NOTES[:2]:
                         st.info(n)
-                show = pd.DataFrame(rows).drop(columns=["_changed", "_opening"])
+                show = pd.DataFrame(rows).drop(columns=["_changed", "_opening", "_area", "_old_is_wall", "_old_kg"])
                 st.dataframe(show, hide_index=True, width="stretch")
                 d1, d2 = st.columns(2)
                 d1.download_button("Adaptive reuse table (CSV)", show.to_csv(index=False).encode("utf-8-sig"),
