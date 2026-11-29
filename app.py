@@ -40,6 +40,7 @@ from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E40
 import match_core as core
 import export_cad  # noqa: E402
 import law_check  # noqa: E402
+import adaptive  # noqa: E402
 
 torch.set_num_threads(max(1, min(4, os.cpu_count() or 2)))
 
@@ -929,8 +930,8 @@ vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "s
        "full_threshold": float(full_threshold), "show_grid": bool(show_grid), "line": line,
        "feather": int(feather), "boundary": bool(show_boundary)}
 
-tab_capture, tab_segment, tab_estimate, tab_compare, tab_report, tab_ar = st.tabs(
-    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "05 Report", "AR Preview"]
+tab_capture, tab_segment, tab_estimate, tab_compare, tab_report, tab_ar, tab_adapt = st.tabs(
+    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "05 Report", "AR Preview", "06 Adaptive reuse"]
 )
 NEED_PHOTO = "ถ่ายภาพในแท็บ 01 Capture ก่อน · Take a photo in 01 Capture first."
 NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐที่ดี 🔵 ในแท็บ 02 Segment ก่อน · Tap the damage and one good brick in 02 Segment first."
@@ -1366,3 +1367,96 @@ with tab_ar:
                 st.iframe(ar_html, height=780)
             else:
                 components.html(ar_html, height=780, scrolling=False)
+
+# 06 Adaptive reuse -----------------------------------------------------------
+with tab_adapt:
+    st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
+    st.caption("วาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
+               "และ embodied carbon (ค่าจาก TGO) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
+    if not ready or preview is None:
+        st.info(NEED_TAPS)
+    else:
+        try:
+            import pandas as pd
+            rk, pk = f"adapt_regions_{img_key}", f"adapt_p0_{img_key}"
+            regions = st.session_state.setdefault(rk, [])
+            mm_xy = (REF_W_MM / max(1e-6, float(s["brick_width_px"])), REF_H_MM / max(1e-6, float(s["brick_height_px"])))
+            labels = [v[0] for k, v in adaptive.MATERIALS.items() if k != "keep"]
+            a1, a2, a3 = st.columns([2, 1, 1])
+            next_label = a1.selectbox("วัสดุสำหรับกรอบถัดไป", labels, index=1, key="adapt_next")
+            if a2.button("ลบกรอบล่าสุด", width="stretch") and regions:
+                regions.pop(); st.session_state.pop(pk, None)
+            if a3.button("ล้างทั้งหมด", width="stretch"):
+                regions.clear(); st.session_state.pop(pk, None)
+            p0 = st.session_state.get(pk)
+            st.markdown("**แตะมุมที่ 1** แล้ว **แตะมุมที่ 2** ของพื้นที่ที่ต้องการเปลี่ยน" if p0 is None
+                        else "🟡 **แตะมุมตรงข้าม** เพื่อปิดกรอบ")
+            view = adaptive.render(img, regions)
+            if p0 is not None:
+                cv2.circle(view, (int(p0[0]), int(p0[1])), max(6, img.shape[1] // 120), (255, 196, 0), -1)
+            clk = streamlit_image_coordinates(view, width="stretch", key=f"adapt_tap_{img_key}_{len(regions)}_{p0 is not None}")
+            if clk and clk != st.session_state.get("adapt_last"):
+                st.session_state["adapt_last"] = clk
+                sx = img.shape[1] / float(clk.get("width") or img.shape[1])
+                sy = img.shape[0] / float(clk.get("height") or img.shape[0])
+                pt = (float(clk["x"]) * sx, float(clk["y"]) * sy)
+                if p0 is None:
+                    st.session_state[pk] = pt
+                else:
+                    key = adaptive.LABEL_TO_KEY[next_label]
+                    regions.append({"x0": p0[0], "y0": p0[1], "x1": pt[0], "y1": pt[1], "key": key,
+                                    "thk": adaptive.MATERIALS[key][2]})
+                    st.session_state.pop(pk, None)
+                st.rerun()
+
+            photo_area = img.shape[0] * img.shape[1] * mm_xy[0] * mm_xy[1] / 1e6
+            w1, w2, w3, w4 = st.columns(4)
+            wall = {"area_m2": w1.number_input("พื้นที่ผนังทั้งแผง (ตร.ม.)", 0.01, 10000.0, round(max(0.01, photo_area), 2), 0.1,
+                                               key="adapt_wall_area", help="ค่าเริ่มต้น = พื้นที่ในภาพ แก้เป็นค่าจริงได้"),
+                    "thk_mm": w2.number_input("ความหนาผนังเดิม (มม.)", 20.0, 1000.0, 100.0, 10.0, key="adapt_wall_thk"),
+                    "rho": w3.number_input("ความหนาแน่นผนังเดิม (kg/m³)", 100.0, 4000.0, 1700.0, 50.0, key="adapt_wall_rho")}
+            structural = w4.radio("บทบาทผนัง", ["ไม่รับน้ำหนัก", "รับน้ำหนัก"], key="adapt_role") == "รับน้ำหนัก"
+            reuse = st.toggle("เปลี่ยนการใช้อาคาร (change of use)", value=True, key="adapt_reuse")
+
+            if regions:
+                ed = st.data_editor(
+                    pd.DataFrame([{"พื้นที่": f"R{i}", "วัสดุใหม่": adaptive.MATERIALS[r["key"]][0],
+                                   "ความหนา (มม.)": float(r.get("thk") or 0.0)} for i, r in enumerate(regions, 1)]),
+                    hide_index=True, width="stretch", key=f"adapt_edit_{img_key}_{len(regions)}", disabled=["พื้นที่"],
+                    column_config={"วัสดุใหม่": st.column_config.SelectboxColumn(
+                        options=[v[0] for v in adaptive.MATERIALS.values()], required=True)},
+                )
+                for r, (_, e) in zip(regions, ed.iterrows()):
+                    nk = adaptive.LABEL_TO_KEY.get(e["วัสดุใหม่"], r["key"])
+                    if nk != r["key"]:
+                        r["key"], r["thk"] = nk, adaptive.MATERIALS[nk][2]
+                    else:
+                        r["thk"] = float(e["ความหนา (มม.)"] or 0.0)
+                rows = adaptive.region_rows(regions, mm_xy, wall)
+                status, clause, note, d_pct, area_pct = adaptive.verdict(rows, wall, structural)
+                co2 = [r["Embodied carbon (kgCO₂e)"] for r in rows if r["_changed"]]
+                m1, m2, m3, m4 = st.columns(4)
+                m1.metric("พื้นที่ที่เปลี่ยน (% ของผนัง)", f"{area_pct:.2f}%")
+                m2.metric("น้ำหนักผนังเปลี่ยน", f"{d_pct:+.2f}%", help="เทียบกับน้ำหนักผนังทั้งแผงเดิม (ค่าระวังไว้ก่อน)")
+                m3.metric("Embodied carbon วัสดุใหม่", f"{sum(c for c in co2 if c is not None):,.1f} kgCO₂e",
+                          help="A1–A3 จาก TGO CFP list ไม่รวมกรอบ/อุปกรณ์ยึด" + (" · บางวัสดุไม่มีค่า" if None in co2 else ""))
+                m4.metric("ข้อกฎหมาย", clause)
+                (st.success if status == "ok" else st.warning)(note)
+                if any(r["_opening"] for r in rows) and not structural:
+                    st.caption("ช่องเปิดในผนังไม่รับน้ำหนัก: ควรมีทับหลัง/เสาเอ็นรอบช่องเปิดตามหลักการก่อสร้าง")
+                if reuse:
+                    for n in law_check.REUSE_NOTES[:2]:
+                        st.info(n)
+                show = pd.DataFrame(rows).drop(columns=["_changed", "_opening"])
+                st.dataframe(show, hide_index=True, width="stretch")
+                d1, d2 = st.columns(2)
+                d1.download_button("Adaptive reuse table (CSV)", show.to_csv(index=False).encode("utf-8-sig"),
+                                   f"match_{img_key[:8]}_adaptive_reuse.csv", "text/csv")
+                d2.download_button("Adaptive reuse image (PNG)", png_bytes(adaptive.render(img, regions)),
+                                   f"match_{img_key[:8]}_adaptive_reuse.png", "image/png")
+                st.caption("ค่าคาร์บอน: TGO Emission Factor (CFP), Thai National LCI Database (TIIS-MTEC-NSTDA) อัปเดต เม.ย. 2569 · "
+                           "น้ำหนัก % เทียบผนังทั้งแผง (ระวังไว้ก่อน) · ไม่รวมน้ำหนักกรอบ วงกบ และอุปกรณ์ยึด")
+            else:
+                st.info("ยังไม่มีกรอบ — แตะ 2 มุมบนภาพเพื่อเริ่ม")
+        except Exception as adapt_err:  # never break the app
+            st.info(f"Adaptive reuse unavailable: {adapt_err}")
