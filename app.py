@@ -484,6 +484,27 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
     return df
 
 
+# Embodied carbon from TGO-certified products (thaicarbonlabel.tgo.or.th), A1-A3, valid certificates only
+TGO_CEMENT_BAG = (22.4, "บัวเขียว ปูนถุง 50 กก. 22.4 kgCO₂e/ถุง (TGO CFP FY24-121-1511, ถึง 08/05/2570)")
+TGO_AAC_M3 = (220.0, "อิฐมวลเบาตราเพชร G2 220 kgCO₂e/ลบ.ม. (TGO CFP FY25-135-1065)")
+
+
+def boq_carbon(bd):
+    """kgCO2e of the BOQ lines that have a TGO value, plus which lines have none."""
+    kg, missing = 0.0, []
+    for _, ln in bd.iterrows():
+        name, qty = str(ln["รายการ"]), float(ln["จำนวน"])
+        if name.startswith("ปูนซีเมนต์ผสม"):
+            kg += qty * TGO_CEMENT_BAG[0]
+        elif name.startswith("วัสดุซ่อม อิฐมวลเบา"):
+            kg += qty * 0.20 * 0.60 * 0.075 * TGO_AAC_M3[0]
+        elif name.startswith("ค่าแรง") or name.startswith("ดินเหนียว"):
+            continue
+        else:
+            missing.append(name.split(" (")[0].replace("วัสดุซ่อม ", ""))
+    return kg, missing
+
+
 def boq_amounts(df):
     df = df.copy()
     df["ค่าวัสดุ (บาท)"] = df["จำนวน"] * df["ค่าวัสดุ/หน่วย"]
@@ -1380,12 +1401,16 @@ with tab_report:
             d = float(bd["รวมวัสดุ+แรงงาน (บาท)"].sum())
             f = factor_f(d, with_vat)
             missing = (bd["หมายเหตุ"] == "สืบราคา").any()
+            ckg, cmiss = boq_carbon(bd)
             comp.append({
                 "อันดับ": int(r["rank"]), "วัสดุ": r["label"], "Size fit": float(r["compatibility_score"]),
                 "จำนวนชิ้น": "งานฉาบซ่อม" if str(r.get("mode", "")) == "procedural_fill" else str(pcs), "ค่าวัสดุ": round(float(bd["ค่าวัสดุ (บาท)"].sum()), 2),
                 "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
                 "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
                 "สถานะราคา": "⚠️ สืบราคา" if missing else "✓ ครบ",
+                "Embodied carbon (kgCO₂e)": (f"{ckg:,.2f}" + (" (นับได้บางส่วน)" if cmiss else "")) if ckg > 0 else "— ไม่มีค่า TGO",
+                "ข้อมูลคาร์บอน": ("✓ ครบ" if not cmiss else "บางส่วน · ไม่มีค่า TGO: " + ", ".join(cmiss)) if ckg > 0
+                                 else "ไม่มีค่า TGO: " + ", ".join(cmiss),
             })
         comp_df = pd.DataFrame(comp)
         st.dataframe(comp_df, hide_index=True, width="stretch",
@@ -1397,6 +1422,8 @@ with tab_report:
         st.download_button("BOQ comparison (CSV)", comp_df.to_csv(index=False).encode("utf-8-sig"),
                            f"{stem}_BOQ_comparison.csv", "text/csv")
         st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ยังไม่รวมค่าสกัด/รื้อส่วนเสียหาย ค่านั่งร้าน และค่าขนส่ง · Preliminary estimate only.")
+        st.caption("Embodied carbon (A1–A3) จากผลิตภัณฑ์ที่ได้รับฉลากคาร์บอน อบก.: " + TGO_CEMENT_BAG[1] + " · " + TGO_AAC_M3[1]
+                   + " · อิฐมอญ อิฐบล็อก ปูนขาว ทราย ยังไม่พบค่าใน อบก. จึงไม่นับรวม")
 
         # Law screening ------------------------------------------------------
         try:

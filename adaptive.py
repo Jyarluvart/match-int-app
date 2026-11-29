@@ -16,7 +16,8 @@ MATERIALS = {
     "glass_igu": ("กระจกฉนวนความร้อน (Insulating glass)", 2500.0, 12.0, 1.7043, "TGO CFP #510 กระจกฉนวนความร้อน"),
     "rubberwood_panel": ("แผ่นไม้ยางพาราประสาน (Laminated rubberwood)", 650.0, 16.0, 0.2191,
                          "TGO CFP #274 ไม้ยางพาราประสาน AB"),
-    "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, None, "ไม่มีค่าใน TGO CFP list"),
+    "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, 220.0 / 600.0,
+                  "TGO CFP FY25-135-1065 อิฐมวลเบาตราเพชร G2 220 kgCO₂e/ลบ.ม."),
 }
 LABEL_TO_KEY = {v[0]: k for k, v in MATERIALS.items()}
 # what is inside the box today: label, density kg/m3 (None = the wall values), thickness mm
