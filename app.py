@@ -248,6 +248,63 @@ def order_brick(masks, scores):
     return sorted(range(len(masks)), key=cost)
 
 
+def suggest_damage(emb, img, n=3, grid=(8, 6), jitter=0.0, batch=12):
+    """Damage proposals with no taps. SAM 2.1 decodes a grid of point prompts (automatic-mask style);
+    each mask is ranked by how different it looks from the rest of the wall (Lab colour + texture),
+    how solid it is, its size and SAM's confidence. The user confirms, cycles, re-detects or taps instead."""
+    predictor = predictor_from_embedding(emb)
+    H, W = img.shape[:2]
+    gx, gy = grid
+    xs = (np.arange(gx) + 0.5 + jitter) / gx * W
+    ys = (np.arange(gy) + 0.5 + jitter) / gy * H
+    pts = np.array([(x % W, y % H) for y in ys for x in xs], np.float32)
+    lab = cv2.cvtColor(img, cv2.COLOR_RGB2LAB).astype(np.float32)
+    gray = cv2.cvtColor(img, cv2.COLOR_RGB2GRAY).astype(np.float32)
+    tex = cv2.blur(np.abs(cv2.Laplacian(gray, cv2.CV_32F)), (15, 15))
+    scored = []
+    with model_lock():
+        for i in range(0, len(pts), batch):
+            p = pts[i:i + batch]
+            with torch.inference_mode():
+                m, sc, _ = predictor.predict(point_coords=p[:, None, :], point_labels=np.ones((len(p), 1), np.int32),
+                                             multimask_output=True)
+            m, sc = np.asarray(m), np.asarray(sc)
+            if m.ndim == 3:
+                m, sc = m[None], sc[None]
+            for j in range(m.shape[0]):
+                for k in range(m.shape[1]):
+                    mk = m[j, k] > 0
+                    a = float(mk.mean())
+                    if not (0.004 <= a <= 0.30) or sc[j, k] < 0.5:
+                        continue
+                    inv = ~mk
+                    d_col = float(np.linalg.norm(lab[mk].mean(0) - lab[inv].mean(0)))
+                    d_tex = float(abs(tex[mk].mean() - tex[inv].mean()) / (tex.mean() + 1e-6))
+                    yy, xx = np.where(mk)
+                    border = int(xx.min() <= 2) + int(yy.min() <= 2) + int(xx.max() >= W - 3) + int(yy.max() >= H - 3)
+                    cnt, _ = cv2.findContours(mk.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+                    hull = sum(cv2.contourArea(cv2.convexHull(c)) for c in cnt) + 1.0
+                    solid = float(mk.sum()) / hull
+                    score = (d_col / 25 + d_tex) * float(sc[j, k]) * (a ** 0.35) * (0.5 + solid) * (0.45 ** border)
+                    scored.append((score, mk))
+    scored.sort(key=lambda x: -x[0])
+    out = []
+    for _, mk in scored:
+        if all((mk & o).sum() / max(1, (mk | o).sum()) < 0.5 for o in out):
+            out.append(mk)
+        if len(out) >= n:
+            break
+    return [(o.astype(np.uint8) * 255) for o in out]
+
+
+def mask_center(mask):
+    ys, xs = np.where(mask > 0)
+    if len(xs) == 0:
+        return None
+    i = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))   # a pixel inside the mask
+    return float(xs[i]), float(ys[i])
+
+
 def draw_overlay(img, damage_mask, brick_mask, damage_pts, brick_pts):
     out = img.astype(np.float32)
     for mask, color in ((damage_mask, DAMAGE_COLOR), (brick_mask, BRICK_COLOR)):
@@ -268,7 +325,7 @@ def draw_overlay(img, damage_mask, brick_mask, damage_pts, brick_pts):
 
 
 def reset_taps():
-    for key in ("damage_pts", "brick_pts", "damage_opts", "brick_opts"):
+    for key in ("damage_pts", "brick_pts", "damage_opts", "brick_opts", "damage_auto", "sug_round"):
         st.session_state.pop(key, None)
     st.session_state["damage_choice"] = 0
     st.session_state["brick_choice"] = 0
@@ -986,7 +1043,7 @@ st.markdown(
         <div class="mx-step ph1"><span class="n">1</span><span class="t">SCAN</span>
             <span class="d">ถ่ายภาพผนังด้วยมือถือ หรือใช้ภาพตัวอย่าง</span><span class="tabs">Capture</span></div>
         <div class="mx-step ph2"><span class="n">2</span><span class="t">ANALYZE</span>
-            <span class="d">แตะจุดเสียหายและอิฐดี 1 ก้อน — AI หาขอบเขตและจำนวนอิฐที่ขาด</span><span class="tabs">Segment · Estimate</span></div>
+            <span class="d">AI เสนอจุดเสียหาย (หรือแตะเอง) + แตะอิฐดี 1 ก้อน — AI หาขอบเขตและจำนวนอิฐที่ขาด</span><span class="tabs">Segment · Estimate</span></div>
         <div class="mx-step ph3"><span class="n">3</span><span class="t">PLAN</span>
             <span class="d">เทียบวัสดุซ่อม และทางเลือก adaptive reuse พร้อมตรวจกฎหมายและคาร์บอน</span><span class="tabs">Compare · Adaptive reuse</span></div>
         <div class="mx-step ph4"><span class="n">4</span><span class="t">REPORT</span>
@@ -1122,7 +1179,7 @@ img_key = st.session_state.get("img_key", "none")
 damage_mask = brick_mask = None
 overlay = None
 with tab_segment:
-    st.markdown('<div class="mx-phase ph2"><span class="pill">2 ANALYZE</span><span class="hint">แตะ 🔴 จุดเสียหาย แล้วแตะ 🔵 อิฐที่ดี 1 ก้อน</span></div>', unsafe_allow_html=True)
+    st.markdown('<div class="mx-phase ph2"><span class="pill">2 ANALYZE</span><span class="hint">กด ✨ ให้ AI หาจุดเสียหาย (หรือแตะ 🔴 เอง) แล้วแตะ 🔵 อิฐที่ดี 1 ก้อน</span></div>', unsafe_allow_html=True)
     st.subheader("Segment damage and reference brick")
     if img is None or emb is None:
         st.info(NEED_PHOTO)
@@ -1131,6 +1188,24 @@ with tab_segment:
         st.session_state.setdefault("brick_pts", [])
         st.session_state.setdefault("damage_choice", 0)
         st.session_state.setdefault("brick_choice", 0)
+        _round = int(st.session_state.get("sug_round", 0))
+        if st.button("✨ AI หาจุดเสียหายอัตโนมัติ (Auto-detect)" if _round == 0 else "✨ ให้ AI หาใหม่ (Re-detect)",
+                     help="SAM 2.1 proposes likely damage areas. Check them; if wrong, cycle, re-detect or tap."):
+            with st.spinner("AI กำลังหาบริเวณที่น่าจะเสียหาย… · Looking for likely damage…"):
+                try:
+                    sug = suggest_damage(emb, img, jitter=0.0 if _round == 0 else ((_round * 0.37) % 1.0) - 0.5)
+                except Exception as err:
+                    sug = []
+                    st.error(f"Auto-detect failed: {err}")
+            st.session_state["sug_round"] = _round + 1
+            if sug:
+                st.session_state["damage_opts"] = sug
+                st.session_state["damage_pts"] = [mask_center(sug[0])]
+                st.session_state["damage_choice"] = 0
+                st.session_state["damage_auto"] = True
+                st.rerun()
+            else:
+                st.warning("AI ไม่พบบริเวณที่ชัดเจน — แตะ 🔴 บนรูปเพื่อเลือกเอง · Nothing clear found; tap the damage instead.")
         mode = st.radio(
             "Tap target",
             ["🔴 จุดที่เสียหาย (Damage)", "🔵 อิฐที่ดี 1 ก้อน (One good brick)"],
@@ -1145,6 +1220,10 @@ with tab_segment:
                 st.session_state["damage_opts"] = [ms[i] for i in order_damage(ms, sc)]
             opts = st.session_state["damage_opts"]
             damage_mask = opts[st.session_state["damage_choice"] % len(opts)]
+            if st.session_state.get("damage_auto"):
+                _c = mask_center(damage_mask)
+                if _c:
+                    st.session_state["damage_pts"] = [_c]
         if st.session_state["brick_pts"]:
             if "brick_opts" not in st.session_state:
                 st.session_state["brick_opts"] = predict_brick(emb, st.session_state["brick_pts"][-1], img.shape)
@@ -1158,6 +1237,8 @@ with tab_segment:
             sy = img.shape[0] / float(click.get("height") or img.shape[0])
             pt = (float(click["x"]) * sx, float(click["y"]) * sy)
             if tap_damage:
+                if st.session_state.pop("damage_auto", False):
+                    st.session_state["damage_pts"] = []   # the user overrides the AI proposal
                 st.session_state["damage_pts"].append(pt)
                 st.session_state.pop("damage_opts", None)
                 st.session_state["damage_choice"] = 0
@@ -1176,6 +1257,10 @@ with tab_segment:
         if c3.button("ล้างจุด (Clear)"):
             reset_taps()
             st.rerun()
+        if st.session_state.get("damage_auto") and damage_mask is not None:
+            _n = len(st.session_state["damage_opts"])
+            st.info(f"AI เสนอบริเวณที่น่าจะเสียหาย (ข้อเสนอ {st.session_state['damage_choice'] % _n + 1}/{_n}) — โปรดตรวจดูว่าใช่ไหม · "
+                    "ถ้าไม่ใช่: กด ↻ เปลี่ยนรูปทรงแดง เพื่อดูข้อเสนอถัดไป, กด ✨ ให้ AI หาใหม่, หรือแตะ 🔴 บนรูปเพื่อเลือกเอง")
         st.caption("แตะจุดเสียหายเพิ่มได้หลายจุดเพื่อขยายพื้นที่สีแดง · Tap more damage points to grow the red area.")
         if brick_mask is not None and float((brick_mask > 0).mean()) > 0.03:
             st.warning("สีน้ำเงินใหญ่กว่าอิฐ 1 ก้อน — กด ↻ เปลี่ยนรูปทรงน้ำเงิน หรือแตะกลางก้อนอิฐที่เห็นชัด "
