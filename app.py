@@ -1778,6 +1778,8 @@ with tab_adapt:
                 m3.metric("คาร์บอนแฝงของวัสดุใหม่", co2_txt,
                           help="ขอบเขต: การผลิตวัสดุ (A1–A3) · ปริมาณวัสดุ × EF (อบก.) · ไม่รวมกรอบ/อุปกรณ์ยึด" + (" · บางวัสดุไม่มีค่า EF" if None in co2 else ""))
                 m3.caption("ขอบเขต: การผลิตวัสดุ")
+                if any(r.get("_key") in getattr(adaptive, "PROXY_EF", set()) for r in rows if r["_changed"]):
+                    m3.caption("† ไม้อัด: ค่าประมาณจาก EPD ของไม้อัดเทียบเคียง (EAGON, ชิลี · GWP-fossil A1–A3) — ไม่ใช่ค่า อบก.")
                 m4.metric("ข้อกฎหมาย", clause)
                 (st.success if status == "ok" else st.warning)(note)
                 if any(r["_opening"] for r in rows) and not structural:

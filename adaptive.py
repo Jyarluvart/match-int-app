@@ -9,13 +9,17 @@ import cv2
 import numpy as np
 
 # key: label, density kg/m3, default thickness mm, EF kgCO2e/kg, EF source
+# materials whose EF is a proxy from a comparable product EPD, not a TGO value
+PROXY_EF = {"plywood_ext"}
+
 MATERIALS = {
     "keep": ("คงผนังเดิม (ไม่เปลี่ยน)", None, None, None, ""),
     "opening": ("ช่องเปิดโล่ง (Opening)", 0.0, 0.0, 0.0, "—"),
     "glass_clear": ("กระจกใสแผ่นเรียบ (Flat glass)", 2500.0, 10.0, 1.2709, "TGO EF (CFP) #507 กระจกแผ่นเรียบ · Thai LCI"),
     "glass_igu": ("กระจกฉนวนความร้อน (Insulating glass)", 2500.0, 12.0, 1.7043, "TGO EF (CFP) #510 กระจกฉนวนความร้อน · Thai LCI"),
-    "plywood_ext": ("ไม้อัดภายนอก มอก. 15 มม. (Exterior plywood)", 600.0, 15.0, None,
-                    "ยังไม่มีค่า EF ไม้อัดใน อบก. (มีเฉพาะไม้ยางพารา) · ความหนาแน่นใช้ค่าทั่วไป ≈600 kg/m³"),
+    "plywood_ext": ("ไม้อัดภายนอก มอก. 15 มม. (Exterior plywood)", 600.0, 15.0, 0.456,
+                    "† ค่าประมาณจาก EPD ของไม้อัดเทียบเคียง (ไม่ใช่ค่า อบก.): EAGON Plywood, ชิลี · EPD-IES-0032878 · "
+                    "GWP-fossil A1–A3 228 kgCO₂e/ม³ ÷ 500 กก./ม³ = 0.456 kgCO₂e/กก. · ความหนาแน่นไม้อัดที่ใช้ ≈600 kg/m³"),
     "fibre_cement_siding": ("ไม้ฝาไฟเบอร์ซีเมนต์ (ภายนอกได้)", 1500.0, 8.0, None,
                             "ยังไม่มีค่า EF จาก อบก. · ความหนาแน่นจากไม้ฝา DURAONE 20×400×0.8 ซม. หนัก 9.7 กก. (HomePro) ≈ 1,500 kg/m³"),
     "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, 190.0 / 600.0,
