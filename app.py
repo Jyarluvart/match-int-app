@@ -39,8 +39,15 @@ from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E40
 
 import match_core as core
 import export_cad  # noqa: E402
+import importlib  # noqa: E402
 import law_check  # noqa: E402
 import adaptive  # noqa: E402
+
+# Streamlit Cloud keeps imported modules between redeploys; make sure helper modules match this app.py
+if not hasattr(adaptive, "OLD"):
+    adaptive = importlib.reload(adaptive)
+if "เกณฑ์" not in getattr(law_check, "__doc__", "") and not hasattr(law_check, "REUSE_NOTES"):
+    law_check = importlib.reload(law_check)
 
 torch.set_num_threads(max(1, min(4, os.cpu_count() or 2)))
 
