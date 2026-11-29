@@ -722,7 +722,7 @@ st.markdown(
     }
     .gmasf-stepbar {
         display: grid;
-        grid-template-columns: repeat(5, minmax(0, 1fr));
+        grid-template-columns: 0.8fr 1fr 1.35fr 1fr;
         gap: 0;
         overflow-x: auto;
         padding: 0;
@@ -822,7 +822,9 @@ st.markdown(
         .gmasf-stepbar {
             width: 100%;
             margin-top: 20px;
-            min-width: 470px;
+            min-width: 0;
+            grid-template-columns: 1fr 1fr;
+            row-gap: 6px;
         }
         .match-quickbar {
             grid-template-columns: 1fr 1fr;
@@ -873,11 +875,10 @@ st.markdown(
             <span class="match-subtitle"><b>Intelligent Material Compatibility and Repair Planning Platform.</b> Map damage, reconstruct masonry geometry, compare compatible materials, and prepare evidence for a responsible intervention.</span>
         </div>
         <div class="gmasf-stepbar" aria-label="Workflow">
-            <span class="gmasf-step"><strong>01</strong>Capture</span>
-            <span class="gmasf-step"><strong>02</strong>Segment</span>
-            <span class="gmasf-step"><strong>03</strong>Estimate</span>
-            <span class="gmasf-step"><strong>04</strong>Compare</span>
-            <span class="gmasf-step"><strong>05</strong>Report</span>
+            <span class="gmasf-step"><strong>1 SCAN</strong>01 Capture</span>
+            <span class="gmasf-step"><strong>2 ANALYZE</strong>02 Segment<br>03 Estimate</span>
+            <span class="gmasf-step"><strong>3 PLAN</strong>04 Compare<br>04b Adaptive reuse</span>
+            <span class="gmasf-step"><strong>4 REPORT</strong>05 Report<br>AR Preview</span>
         </div>
     </div>
     <div class="match-quickbar">
@@ -969,8 +970,8 @@ vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "s
        "full_threshold": float(full_threshold), "show_grid": bool(show_grid), "line": line,
        "feather": int(feather), "boundary": bool(show_boundary)}
 
-tab_capture, tab_segment, tab_estimate, tab_compare, tab_report, tab_ar, tab_adapt = st.tabs(
-    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "05 Report", "AR Preview", "06 Adaptive reuse"]
+tab_capture, tab_segment, tab_estimate, tab_compare, tab_adapt, tab_report, tab_ar = st.tabs(
+    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "04b Adaptive reuse", "05 Report", "AR Preview"]
 )
 NEED_PHOTO = "ถ่ายภาพในแท็บ 01 Capture ก่อน · Take a photo in 01 Capture first."
 NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐที่ดี 🔵 ในแท็บ 02 Segment ก่อน · Tap the damage and one good brick in 02 Segment first."
@@ -1409,7 +1410,7 @@ with tab_ar:
             else:
                 components.html(ar_html, height=780, scrolling=False)
 
-# 06 Adaptive reuse -----------------------------------------------------------
+# 04b Adaptive reuse -----------------------------------------------------------
 with tab_adapt:
     st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
     st.caption("วาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
