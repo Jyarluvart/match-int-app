@@ -1501,19 +1501,41 @@ with tab_adapt:
             regions = st.session_state.setdefault(rk, [])
             mm_xy = (REF_W_MM / max(1e-6, float(s["brick_width_px"])), REF_H_MM / max(1e-6, float(s["brick_height_px"])))
             labels = [v[0] for k, v in adaptive.MATERIALS.items() if k != "keep"]
-            a1, a2, a3 = st.columns([2, 1, 1])
-            next_label = a1.selectbox("วัสดุสำหรับกรอบถัดไป", labels, index=1, key="adapt_next")
+            vk = f"adapt_ver_{img_key}"
+            st.session_state.setdefault(vk, 0)
+            sel_options = [f"R{i}" for i in range(1, len(regions) + 1)]
+
+            def _apply_material():
+                # the material dropdown changes the selected box (and is used for the next box)
+                k = adaptive.LABEL_TO_KEY[st.session_state["adapt_next"]]
+                tgt = st.session_state.get(f"adapt_sel_{len(regions)}")
+                if regions:
+                    i = sel_options.index(tgt) if tgt in sel_options else len(regions) - 1
+                    regions[i]["key"], regions[i]["thk"] = k, adaptive.MATERIALS[k][2]
+                    st.session_state[vk] += 1
+
+            a0, a1, a2, a3 = st.columns([0.8, 2, 1, 1])
+            if regions:
+                a0.selectbox("กรอบที่เลือก", sel_options, index=len(sel_options) - 1, key=f"adapt_sel_{len(regions)}")
+            else:
+                a0.selectbox("กรอบที่เลือก", ["—"], disabled=True, key="adapt_sel_none")
+            next_label = a1.selectbox("วัสดุ (ของกรอบที่เลือก และกรอบถัดไป)", labels, index=1, key="adapt_next",
+                                      on_change=_apply_material)
             if a2.button("ลบกรอบล่าสุด", width="stretch") and regions:
                 regions.pop(); st.session_state.pop(pk, None)
             if a3.button("ล้างทั้งหมด", width="stretch"):
                 regions.clear(); st.session_state.pop(pk, None)
+            st.markdown(" ".join(
+                f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:.82rem;color:#4b5158">'
+                f'<span style="width:14px;height:14px;border-radius:3px;background:rgb{adaptive.COLOR[k]}"></span>{adaptive.MATERIALS[k][0]}</span>'
+                for k in adaptive.COLOR), unsafe_allow_html=True)
             p0 = st.session_state.get(pk)
             st.markdown("**แตะมุมที่ 1** แล้ว **แตะมุมที่ 2** ของพื้นที่ที่ต้องการเปลี่ยน" if p0 is None
                         else "🟡 **แตะมุมตรงข้าม** เพื่อปิดกรอบ")
             view = adaptive.render(img, regions)
             if p0 is not None:
                 cv2.circle(view, (int(p0[0]), int(p0[1])), max(6, img.shape[1] // 120), (255, 196, 0), -1)
-            clk = streamlit_image_coordinates(view, width="stretch", key=f"adapt_tap_{img_key}_{len(regions)}_{p0 is not None}")
+            clk = streamlit_image_coordinates(view, width="stretch", key=f"adapt_tap_{img_key}_{len(regions)}_{p0 is not None}_{'-'.join(r['key'][:3] for r in regions)}_{st.session_state[vk]}")
             if clk and clk != st.session_state.get("adapt_last"):
                 st.session_state["adapt_last"] = clk
                 sx = img.shape[1] / float(clk.get("width") or img.shape[1])
@@ -1541,7 +1563,7 @@ with tab_adapt:
                 ed = st.data_editor(
                     pd.DataFrame([{"พื้นที่": f"R{i}", "วัสดุใหม่": adaptive.MATERIALS[r["key"]][0],
                                    "ความหนา (มม.)": float(r.get("thk") or 0.0)} for i, r in enumerate(regions, 1)]),
-                    hide_index=True, width="stretch", key=f"adapt_edit_{img_key}_{len(regions)}", disabled=["พื้นที่"],
+                    hide_index=True, width="stretch", key=f"adapt_edit_{img_key}_{len(regions)}_{st.session_state[vk]}", disabled=["พื้นที่"],
                     column_config={"วัสดุใหม่": st.column_config.SelectboxColumn(
                         options=[v[0] for v in adaptive.MATERIALS.values()], required=True)},
                 )
@@ -1557,7 +1579,9 @@ with tab_adapt:
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("พื้นที่ที่เปลี่ยน (% ของผนัง)", f"{area_pct:.2f}%")
                 m2.metric("น้ำหนักผนังเปลี่ยน", f"{d_pct:+.2f}%", help="เทียบกับน้ำหนักผนังทั้งแผงเดิม (ค่าระวังไว้ก่อน)")
-                m3.metric("Embodied carbon วัสดุใหม่", f"{sum(c for c in co2 if c is not None):,.1f} kgCO₂e",
+                known = [c for c in co2 if c is not None]
+                co2_txt = "ไม่มีค่าใน TGO" if co2 and not known else f"{sum(known):,.1f} kgCO₂e" + (" *" if None in co2 else "")
+                m3.metric("Embodied carbon วัสดุใหม่", co2_txt,
                           help="A1–A3 จาก TGO CFP list ไม่รวมกรอบ/อุปกรณ์ยึด" + (" · บางวัสดุไม่มีค่า" if None in co2 else ""))
                 m4.metric("ข้อกฎหมาย", clause)
                 (st.success if status == "ok" else st.warning)(note)

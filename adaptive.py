@@ -68,57 +68,32 @@ def verdict(rows, wall, structural):
             f"น้ำหนักเพิ่ม {d_pct:+.2f}% (เกิน +10%) — ถือเป็นการดัดแปลง ต้องขออนุญาต", d_pct, area_pct)
 
 
-def _wood(h, w, seed=3):
-    rng = np.random.default_rng(seed)
-    y = np.arange(h)[:, None].astype(np.float32)
-    x = np.arange(w)[None, :].astype(np.float32)
-    grain = np.sin(y * 0.55 + 3 * np.sin(x * 0.02 + y * 0.05)) * 0.5 + 0.5
-    base = np.array([176, 124, 78], np.float32)
-    img = base * (0.82 + 0.22 * grain[..., None]) + rng.normal(0, 4, (h, w, 1))
-    plank = max(14, h // 6)
-    img[(np.arange(h) % plank) < 2] *= 0.7
-    return np.clip(img, 0, 255).astype(np.uint8)
+# flat, minimal colours per material (RGB)
+COLOR = {
+    "glass_clear": (168, 210, 230),
+    "glass_igu": (118, 170, 205),
+    "rubberwood_panel": (192, 140, 88),
+    "aac_block": (222, 219, 211),
+    "opening": (40, 40, 42),
+}
 
 
-def render(img_rgb, regions, color_map=None):
+def render(img_rgb, regions, alpha=0.55):
+    """Mask-style preview, like the Segment tab: translucent flat colour per material + thin outline."""
     out = img_rgb.copy()
     for i, r in enumerate(regions, 1):
         x0, x1 = sorted((int(r["x0"]), int(r["x1"])))
         y0, y1 = sorted((int(r["y0"]), int(r["y1"])))
         x0, y0 = max(0, x0), max(0, y0)
-        x1, y1 = min(out.shape[1] - 1, x1), min(out.shape[0] - 1, y1)
-        if x1 - x0 < 3 or y1 - y0 < 3:
+        x1, y1 = min(out.shape[1], x1), min(out.shape[0], y1)
+        if x1 - x0 < 3 or y1 - y0 < 3 or r["key"] not in COLOR:
             continue
-        h, w = y1 - y0, x1 - x0
-        k = r["key"]
         roi = out[y0:y1, x0:x1].astype(np.float32)
-        if k in ("glass_clear", "glass_igu"):
-            sky = np.linspace(np.array([205, 228, 240]), np.array([150, 185, 205]), h)[:, None, :]
-            refl = np.zeros((h, w, 1), np.float32)
-            for t in (0.25, 0.55):
-                xs = (np.arange(w)[None, :] - (np.arange(h)[:, None] * 0.6) - t * w)
-                refl[..., 0] += np.exp(-(xs / (0.06 * w + 1)) ** 2) * 0.5
-            roi = 0.18 * roi + 0.82 * sky + 60 * refl
-            if k == "glass_igu":
-                roi[:, w // 2 - 1:w // 2 + 2] = (90, 90, 95)
-            fr = max(3, min(h, w) // 25)
-            roi[:fr], roi[-fr:], roi[:, :fr], roi[:, -fr:] = 70, 70, 70, 70
-        elif k == "rubberwood_panel":
-            roi = _wood(h, w).astype(np.float32)
-        elif k == "aac_block":
-            g = np.full((h, w, 3), 218, np.float32)
-            bh, bw = max(8, h // 5), max(24, w // 3)
-            for yy in range(0, h, bh):
-                g[yy:yy + 1] = 185
-                off = (yy // bh % 2) * bw // 2
-                for xx in range(off, w, bw):
-                    g[yy:yy + bh, xx:xx + 1] = 185
-            roi = g
-        elif k == "opening":
-            roi = roi * 0.25
-        out[y0:y1, x0:x1] = np.clip(roi, 0, 255).astype(np.uint8)
-        col = (255, 196, 0) if k != "keep" else (180, 180, 180)
-        cv2.rectangle(out, (x0, y0), (x1, y1), col, max(2, out.shape[1] // 400))
-        cv2.putText(out, f"R{i}", (x0 + 6, y0 + 26), cv2.FONT_HERSHEY_SIMPLEX, max(0.6, out.shape[1] / 1400),
-                    (255, 255, 255), 2, cv2.LINE_AA)
+        col = np.array(COLOR[r["key"]], np.float32)
+        out[y0:y1, x0:x1] = np.clip((1 - alpha) * roi + alpha * col, 0, 255).astype(np.uint8)
+        edge = tuple(int(c * 0.75) for c in COLOR[r["key"]])
+        cv2.rectangle(out, (x0, y0), (x1 - 1, y1 - 1), edge, max(1, out.shape[1] // 600), cv2.LINE_AA)
+        fs = max(0.5, out.shape[1] / 1600)
+        txt = (255, 255, 255)
+        cv2.putText(out, f"R{i}", (x0 + 8, y0 + int(28 * fs) + 4), cv2.FONT_HERSHEY_SIMPLEX, fs, txt, 2, cv2.LINE_AA)
     return out
