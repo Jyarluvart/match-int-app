@@ -739,6 +739,24 @@ st.markdown(
         font-weight: 650;
         white-space: nowrap;
     }
+    .gmasf-step { border-top: 3px solid var(--ph, #999) !important; }
+    .gmasf-step strong { color: var(--ph, #999) !important; }
+    .gmasf-step:not(:last-child) strong::after { content: "  →"; color: #9aa1a8; }
+    .ph1 { --ph: #6d7f8f; } .ph2 { --ph: #3d5a80; } .ph3 { --ph: #b5523b; } .ph4 { --ph: #2f6b4f; }
+    div[role="tablist"] { padding-top: 24px !important; gap: 0 !important; }
+    div[role="tablist"] > div[role="tab"] { position: relative; border-top: 3px solid var(--ph, #ccc); padding: 8px 14px 8px 2px !important; margin: 0 !important; }
+    div[role="tablist"] > div[role="tab"]:nth-child(1) { --ph: #6d7f8f; }
+    div[role="tablist"] > div[role="tab"]:nth-child(2), div[role="tablist"] > div[role="tab"]:nth-child(3) { --ph: #3d5a80; }
+    div[role="tablist"] > div[role="tab"]:nth-child(4), div[role="tablist"] > div[role="tab"]:nth-child(5) { --ph: #b5523b; }
+    div[role="tablist"] > div[role="tab"]:nth-child(6), div[role="tablist"] > div[role="tab"]:nth-child(7) { --ph: #2f6b4f; }
+    div[role="tablist"] > div[role="tab"]:nth-child(1)::before { content: "1 SCAN"; }
+    div[role="tablist"] > div[role="tab"]:nth-child(2)::before { content: "2 ANALYZE"; }
+    div[role="tablist"] > div[role="tab"]:nth-child(4)::before { content: "3 PLAN"; }
+    div[role="tablist"] > div[role="tab"]:nth-child(6)::before { content: "4 REPORT"; }
+    div[role="tablist"] > div[role="tab"]::before {
+        position: absolute; top: -21px; left: 2px; font-size: 0.66rem; font-weight: 700;
+        letter-spacing: 0.08em; color: var(--ph); white-space: nowrap;
+    }
     .gmasf-step strong {
         display: block;
         color: var(--brick);
@@ -875,10 +893,10 @@ st.markdown(
             <span class="match-subtitle"><b>Intelligent Material Compatibility and Repair Planning Platform.</b> Map damage, reconstruct masonry geometry, compare compatible materials, and prepare evidence for a responsible intervention.</span>
         </div>
         <div class="gmasf-stepbar" aria-label="Workflow">
-            <span class="gmasf-step"><strong>1 SCAN</strong>01 Capture</span>
-            <span class="gmasf-step"><strong>2 ANALYZE</strong>02 Segment<br>03 Estimate</span>
-            <span class="gmasf-step"><strong>3 PLAN</strong>04 Compare<br>04b Adaptive reuse</span>
-            <span class="gmasf-step"><strong>4 REPORT</strong>05 Report<br>AR Preview</span>
+            <span class="gmasf-step ph1"><strong>1 SCAN</strong>Capture</span>
+            <span class="gmasf-step ph2"><strong>2 ANALYZE</strong>Segment · Estimate</span>
+            <span class="gmasf-step ph3"><strong>3 PLAN</strong>Compare · Adaptive reuse</span>
+            <span class="gmasf-step ph4"><strong>4 REPORT</strong>Report · AR</span>
         </div>
     </div>
     <div class="match-quickbar">
@@ -971,10 +989,10 @@ vis = {"layout": layout_mode, "texture": texture_source, "blend": blend_mode, "s
        "feather": int(feather), "boundary": bool(show_boundary)}
 
 tab_capture, tab_segment, tab_estimate, tab_compare, tab_adapt, tab_report, tab_ar = st.tabs(
-    ["01 Capture", "02 Segment", "03 Estimate", "04 Compare", "04b Adaptive reuse", "05 Report", "AR Preview"]
+    ["Capture", "Segment", "Estimate", "Compare", "Adaptive reuse", "Report", "AR Preview"]
 )
-NEED_PHOTO = "ถ่ายภาพในแท็บ 01 Capture ก่อน · Take a photo in 01 Capture first."
-NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐที่ดี 🔵 ในแท็บ 02 Segment ก่อน · Tap the damage and one good brick in 02 Segment first."
+NEED_PHOTO = "ถ่ายภาพในแท็บ Capture (SCAN) ก่อน · Take a photo in Capture first."
+NEED_TAPS = "แตะจุดเสียหาย 🔴 และอิฐที่ดี 🔵 ในแท็บ Segment (ANALYZE) ก่อน · Tap the damage and one good brick in Segment first."
 
 # 01 Capture ---------------------------------------------------------------
 img = None
@@ -1008,7 +1026,7 @@ with tab_capture:
                 except Exception as err:
                     st.error(f"Could not run SAM: {err}")
         st.image(img, caption=f"Input wall image · {img.shape[1]}×{img.shape[0]} px · read in {st.session_state.get('emb_time', 0):.1f} s", width="stretch")
-        st.markdown('<div class="match-next">ต่อไป ➜ แท็บ <b>02 Segment</b> · Next: open 02 Segment.</div>', unsafe_allow_html=True)
+        st.markdown('<div class="match-next">ต่อไป ➜ แท็บ <b>Segment</b> · Next: open Segment.</div>', unsafe_allow_html=True)
 
 emb = st.session_state.get("emb") if img is not None else None
 img_key = st.session_state.get("img_key", "none")
@@ -1075,7 +1093,7 @@ with tab_segment:
             st.warning("สีน้ำเงินใหญ่กว่าอิฐ 1 ก้อน — กด ↻ เปลี่ยนรูปทรงน้ำเงิน หรือแตะกลางก้อนอิฐที่เห็นชัด "
                        "(ขนาดอิฐนี้ใช้คำนวณสเกลทั้งหมด) · The blue mask looks larger than one brick.")
         if damage_mask is not None and brick_mask is not None:
-            st.markdown('<div class="match-next">พร้อมแล้ว ➜ แท็บ <b>03 Estimate</b> และ <b>04 Compare</b> · Ready: open 03 Estimate and 04 Compare.</div>', unsafe_allow_html=True)
+            st.markdown('<div class="match-next">พร้อมแล้ว ➜ แท็บ <b>Estimate</b> และ <b>Compare</b> · Ready: open Estimate and Compare.</div>', unsafe_allow_html=True)
 
 ready = damage_mask is not None and brick_mask is not None
 s = summary = grid = ranking = None
