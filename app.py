@@ -39,6 +39,7 @@ from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E40
 
 import match_core as core
 import export_cad  # noqa: E402
+import law_check  # noqa: E402
 
 torch.set_num_threads(max(1, min(4, os.cpu_count() or 2)))
 
@@ -1273,6 +1274,73 @@ with tab_report:
         st.download_button("BOQ comparison (CSV)", comp_df.to_csv(index=False).encode("utf-8-sig"),
                            f"{stem}_BOQ_comparison.csv", "text/csv")
         st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ยังไม่รวมค่าสกัด/รื้อส่วนเสียหาย ค่านั่งร้าน และค่าขนส่ง · Preliminary estimate only.")
+
+        # Law screening ------------------------------------------------------
+        try:
+            st.markdown("### ตรวจกฎหมายเบื้องต้น · กฎกระทรวง ฉบับที่ 11 (พ.ศ. 2528)")
+            st.caption("การกระทำที่ไม่ถือเป็นการดัดแปลงอาคาร (พ.ร.บ.ควบคุมอาคาร พ.ศ. 2522; แก้ไขโดยฉบับที่ 65/2558 และ 72/2568) · "
+                       "เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
+            px_mm_x = max(1e-6, float(s["brick_width_px"]) / REF_W_MM)
+            px_mm_y = max(1e-6, float(s["brick_height_px"]) / REF_H_MM)
+            photo_area_m2 = img.shape[0] * img.shape[1] / (px_mm_x * px_mm_y) / 1_000_000.0
+            l1, l2, l3 = st.columns(3)
+            wall_area = l1.number_input("พื้นที่ผนังทั้งแผง (ตร.ม.)", 0.01, 10000.0, round(max(0.01, photo_area_m2), 2), 0.1,
+                                        help="ค่าเริ่มต้น = พื้นที่ในภาพถ่าย (จากขนาดอิฐอ้างอิง) แก้เป็นพื้นที่ผนังจริงได้")
+            if WALL_TYPE == "brick":
+                role = l2.radio("บทบาทผนัง", ["ไม่รับน้ำหนัก (ผนังก่อในโครง)", "รับน้ำหนัก (อิฐก่อรับน้ำหนัก)"], key="law_role")
+                structural = role.startswith("รับ")
+            else:
+                l2.markdown("บทบาท: **วัสดุปิดผิว (ไม่เป็นโครงสร้าง)**")
+                structural = False
+            reuse = l3.toggle("เปลี่ยนการใช้อาคาร (adaptive reuse)", key="law_reuse")
+            rep_override = st.number_input(
+                "พื้นที่ซ่อม (ตร.ม.) — 0 = ใช้ค่าจากภาพ", 0.0, 10000.0, 0.0, 0.01, key="law_repair_area",
+                help=f"ค่าจากพื้นที่ที่แตะในภาพ = {boq_area:.3f} ตร.ม. กรอกค่าจากการสำรวจจริงเพื่อแทนที่ได้")
+            law_area = float(rep_override) if rep_override > 0 else boq_area
+            repair_pct = 100.0 * law_area / max(1e-6, wall_area)
+            k1, k2 = st.columns(2)
+            k1.metric("พื้นที่ซ่อม", f"{law_area:.3f} ตร.ม.", help="จากการกรอก" if rep_override > 0 else "จากภาพ")
+            k2.metric("สัดส่วนพื้นที่ซ่อมต่อผนัง", f"{repair_pct:.2f}%")
+
+            with st.expander("ความหนาแน่นวัสดุ (kg/m³, แก้ไขได้)", expanded=False):
+                dens_df = st.data_editor(
+                    pd.DataFrame([{"material_key": str(r["material_key"]), "วัสดุ": r["label"],
+                                   "kg/m³": float(law_check.DENSITY.get(str(r["material_key"]), 1800))} for _, r in ranking.iterrows()
+                                  if str(r["material_key"]) != "original_brick_reference"]),
+                    hide_index=True, width="stretch", key="density_editor",
+                    disabled=["material_key", "วัสดุ"], column_config={"material_key": None},
+                )
+                rho_old = st.number_input(
+                    "ความหนาแน่นวัสดุผนังเดิม (kg/m³)", 100.0, 4000.0,
+                    float(law_check.DENSITY["thai_clay_brick"] if WALL_TYPE == "brick" else 2300), 50.0,
+                )
+            rho = dict(zip(dens_df["material_key"], dens_df["kg/m³"]))
+            rho["original_brick_reference"] = float(rho_old)  # same material as the existing wall
+            law_rows = []
+            for _, r in ranking.iterrows():
+                key = str(r["material_key"])
+                status, clause, note, dpct = law_check.screen(key, WALL_TYPE, structural, float(rho.get(key, 1800)), float(rho_old),
+                                                              law_area, float(wall_area))
+                law_rows.append({"อันดับ": int(r["rank"]), "วัสดุ": r["label"], "น้ำหนักเปลี่ยน %": round(dpct, 2),
+                                 "ข้อกฎหมาย": clause, "ผล": "✓ ไม่ถือเป็นการดัดแปลง" if status == "ok" else "⚠️ ต้องขออนุญาต",
+                                 "หมายเหตุ": note})
+            law_df = pd.DataFrame(law_rows)
+            sel = law_df[law_df["วัสดุ"] == row["label"]]
+            if len(sel):
+                msg = f"**{choice}** · {sel.iloc[0]['ข้อกฎหมาย']} — {sel.iloc[0]['หมายเหตุ']}"
+                (st.success if sel.iloc[0]["ผล"].startswith("✓") else st.warning)(msg)
+            st.dataframe(law_df, hide_index=True, width="stretch")
+            if structural:
+                st.info("ข้อ 2: การรื้อผนังที่เป็นโครงสร้างของอาคารถือเป็นการรื้อถอนอาคาร — ปรึกษาวิศวกรก่อนสกัดส่วนเสียหาย")
+            if reuse:
+                for n in law_check.REUSE_NOTES:
+                    st.info(n)
+            st.download_button("Law screening (CSV)", law_df.to_csv(index=False).encode("utf-8-sig"),
+                               f"{stem}_law_screening.csv", "text/csv")
+            st.caption("น้ำหนักเปลี่ยน % เทียบกับน้ำหนักผนังทั้งแผงเดิม (ความหนาเท่าเดิม) — เป็นค่าประมาณแบบระวังไว้ก่อน "
+                       "เพราะโครงสร้างที่รับผนังรับน้ำหนักมากกว่าแผงผนังนี้")
+        except Exception as law_err:  # never break the report
+            st.info(f"Law screening unavailable: {law_err}")
 
 # AR Preview ---------------------------------------------------------------
 with tab_ar:
