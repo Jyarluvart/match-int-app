@@ -267,8 +267,13 @@ def run_ranking(s):
     return ranking
 
 
+CUT_TO_COURSE = {"aac_block", "concrete_block"}  # large blocks are cut down to the existing brick courses
+
+
 def render_repair(img, damage_mask, brick_mask, grid, row, vis=None):
     vis = vis or {}
+    if str(row.get("material_key", "")) in CUT_TO_COURSE and vis.get("layout", "Auto per material pattern").startswith("Auto"):
+        vis = {**vis, "layout": "Use repair brick rhythm"}
     preview, schedule, layout, _, _ = core.material_preview_for_row(
         img, [damage_mask, brick_mask], 1, damage_mask, grid, row,
         vis.get("layout", "Auto per material pattern"),
@@ -411,8 +416,15 @@ def build_boq(row, pieces, area_m2, waste_pct, mortar_bags_m2):
         if clay:
             lines.append(["ดินเหนียว (จากแหล่งในพื้นที่)", round(vol * clay, 4), "ลบ.ม.", 0.0, 0.0, "ดินในพื้นที่ ไม่มีค่าวัสดุ"])
     else:
-        qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
-        lines.append([f"วัสดุซ่อม {row['label']} (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
+        if str(row.get("material_key", "")) in CUT_TO_COURSE:
+            # pieces are brick-course cuts; one block face yields (W x H) / (ref brick W x H) of them
+            per_block = max(1.0, float(row.get("width_mm", 1)) * float(row.get("height_mm", 1)) / (REF_W_MM * REF_H_MM))
+            qty = int(np.ceil(pieces / per_block * (1 + waste_pct / 100.0)))
+            lines.append([f"วัสดุซ่อม {row['label']} ตัดตามแนวอิฐเดิม {pieces} ชิ้น (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน",
+                          price, 0.0, price_src])
+        else:
+            qty = int(np.ceil(pieces * (1 + waste_pct / 100.0)))
+            lines.append([f"วัสดุซ่อม {row['label']} (เผื่อเสีย {waste_pct:.0f}%)", qty, "ก้อน/แผ่น", price, 0.0, price_src])
     if str(row.get("material_key", "")) == "aac_block" and not procedural:
         lines.append(["ปูนก่ออิฐมวลเบา (20 กก.)", round(area_m2 * AAC_MORTAR_BAGS_M2, 2), "ถุง",
                       round(200 / 1.07, 2), 0.0, "HomePro จิงโจ้ 2 IN 1 ฿129–200 ใช้ค่าสูง · 0.4 ถุง/ตร.ม. (สมมติฐาน)"])
@@ -1105,13 +1117,21 @@ with tab_compare:
         )
         st.markdown("#### วัสดุทางเลือก · All material repair scenarios")
         gal_style_label = st.radio(
-            "Gallery style", list(VIS_STYLES)[::-1], index=0, horizontal=True, key="gallery_style",
+            "Gallery style", ["Auto (units laid, patches smooth)"] + list(VIS_STYLES)[::-1], index=0, horizontal=True,
+            key="gallery_style",
         )
-        gal_vis = {**vis, "style": VIS_STYLES[gal_style_label]}
+        gal_auto = gal_style_label.startswith("Auto")
+        gal_vis = {**vis, "style": VIS_STYLES.get(gal_style_label, "Quantity grid drawing")}
         sheet_items = []
         with st.spinner("Rendering all materials…"):
             for _, r in ranking.iterrows():
-                p_img, p_sch, _ = render_repair(img, damage_mask, brick_mask, grid, r, gal_vis)
+                if gal_auto:
+                    patch = str(r.get("mode", "")) == "procedural_fill"
+                    rv = {**vis, "style": "Smooth repair scenario" if patch else "Quantity grid drawing",
+                          "show_grid": False, "blend": "Feather + color match" if patch else vis.get("blend")}
+                else:
+                    rv = gal_vis
+                p_img, p_sch, _ = render_repair(img, damage_mask, brick_mask, grid, r, rv)
                 piece_counts[str(r["material_key"])] = int(len(p_sch))
                 sheet_items.append((f"{int(r['rank'])}. {r['label']}", p_img))
         gcols = st.columns(2)
