@@ -1525,6 +1525,9 @@ with tab_adapt:
                 if regions:
                     i = sel_options.index(tgt) if tgt in sel_options else len(regions) - 1
                     regions[i]["old"] = k
+                    if k == "custom":
+                        regions[i]["old_thk"] = float(st.session_state.get("adapt_old_thk", 100.0))
+                        regions[i]["old_rho"] = float(st.session_state.get("adapt_old_rho", 1700.0))
                     st.session_state[vk] += 1
 
             a0, a1, a4, a2, a3 = st.columns([0.8, 1.7, 1.5, 0.8, 0.8])
@@ -1536,6 +1539,15 @@ with tab_adapt:
                                       on_change=_apply_material)
             a4.selectbox("วัสดุเดิมในกรอบ (ตอนนี้เป็นอะไร)", [v[0] for v in adaptive.OLD.values()], key="adapt_old",
                          on_change=_apply_old, help="เช่น ช่องหน้าต่างที่ปิดด้วยแผ่นไม้ — น้ำหนักเดิมจะคิดจากวัสดุนี้แทนอิฐ")
+            if adaptive.OLD_LABEL_TO_KEY.get(st.session_state.get("adapt_old")) == "custom":
+                c1_, c2_, _ = st.columns([1, 1, 2])
+                cthk = c1_.number_input("ความหนาวัสดุเดิม (มม.)", 1.0, 1000.0, 100.0, 5.0, key="adapt_old_thk")
+                crho = c2_.number_input("ความหนาแน่นวัสดุเดิม (kg/m³)", 0.0, 4000.0, 1700.0, 50.0, key="adapt_old_rho")
+                if regions:
+                    tgt_ = st.session_state.get(f"adapt_sel_{len(regions)}")
+                    i_ = sel_options.index(tgt_) if tgt_ in sel_options else len(regions) - 1
+                    if regions[i_].get("old") == "custom":
+                        regions[i_]["old_thk"], regions[i_]["old_rho"] = float(cthk), float(crho)
             if a2.button("ลบกรอบล่าสุด", width="stretch") and regions:
                 regions.pop(); st.session_state.pop(pk, None)
             if a3.button("ล้างทั้งหมด", width="stretch"):
@@ -1562,7 +1574,9 @@ with tab_adapt:
                     key = adaptive.LABEL_TO_KEY[next_label]
                     regions.append({"x0": p0[0], "y0": p0[1], "x1": pt[0], "y1": pt[1], "key": key,
                                     "thk": adaptive.MATERIALS[key][2],
-                                    "old": adaptive.OLD_LABEL_TO_KEY.get(st.session_state.get("adapt_old"), "wall")})
+                                    "old": adaptive.OLD_LABEL_TO_KEY.get(st.session_state.get("adapt_old"), "wall"),
+                                    "old_thk": float(st.session_state.get("adapt_old_thk", 100.0)),
+                                    "old_rho": float(st.session_state.get("adapt_old_rho", 1700.0))})
                     st.session_state.pop(pk, None)
                 st.rerun()
 
@@ -1607,8 +1621,41 @@ with tab_adapt:
                 if reuse:
                     for n in law_check.REUSE_NOTES[:2]:
                         st.info(n)
-                show = pd.DataFrame(rows).drop(columns=["_changed", "_opening", "_area", "_old_is_wall", "_old_kg"])
+                show = pd.DataFrame(rows).drop(columns=["_changed", "_opening", "_area", "_old_is_wall", "_old_kg", "_key"])
                 st.dataframe(show, hide_index=True, width="stretch")
+
+                # BOQ + embodied carbon: every option for the selected box, side by side
+                tgt = st.session_state.get(f"adapt_sel_{len(regions)}")
+                bi = sel_options.index(tgt) if tgt in sel_options else len(regions) - 1
+                st.markdown(f"#### เปรียบเทียบราคากลาง + คาร์บอน · กรอบ R{bi + 1}")
+                cmp_rows = []
+                for k, (lab, _rho, _t, _ef, _src) in adaptive.MATERIALS.items():
+                    if k == "keep":
+                        continue
+                    alt = [dict(r) for r in regions]
+                    alt[bi]["key"], alt[bi]["thk"] = k, adaptive.MATERIALS[k][2]
+                    arows = adaptive.region_rows(alt, mm_xy, wall)
+                    _, _, _, dp, _ = adaptive.verdict(arows, wall, structural)
+                    area_b = arows[bi]["_area"]
+                    direct, mid = adaptive.cost_of(k, area_b, 1.0)
+                    ff = factor_f(direct) if direct else 1.3073
+                    co2b = arows[bi]["Embodied carbon (kgCO₂e)"]
+                    cmp_rows.append({
+                        "วัสดุ": lab, "ความหนา (มม.)": adaptive.MATERIALS[k][2],
+                        "ราคากลาง (บาท)": None if direct is None else round(direct * ff, 2),
+                        "Embodied carbon (kgCO₂e)": co2b,
+                        "น้ำหนักผนัง": ("ลดลง " if dp < 0 else "เพิ่มขึ้น ") + f"{abs(dp):.2f}%",
+                        "เกณฑ์ ≤ +10%": "✓" if (dp <= adaptive.LIMIT_PCT and not structural) else "⚠️",
+                        "แหล่งราคา": adaptive.COST.get(k, (None, None, ""))[2],
+                        "แหล่งคาร์บอน": adaptive.MATERIALS[k][4],
+                    })
+                cmp_df = pd.DataFrame(cmp_rows).astype(object).where(lambda d: d.notna(), "— ไม่มีค่าอ้างอิง")
+                cmp_df["ราคากลาง (บาท)"] = cmp_df["ราคากลาง (บาท)"].map(lambda v: f"฿{v:,.2f}" if isinstance(v, (int, float)) else v)
+                st.dataframe(cmp_df, hide_index=True, width="stretch")
+                st.caption("ราคากลาง = (ค่าวัสดุ + ค่าแรง) × Factor F (ไม่รวมกรอบ/วงกบ อุปกรณ์ยึด ค่ารื้อ และทับหลัง) · "
+                           "ช่องว่าง = ยังไม่มีราคาหรือค่าคาร์บอนอ้างอิงของไทย · ค่าคาร์บอน A1–A3 จาก TGO CFP")
+                st.download_button("Cost + carbon comparison (CSV)", cmp_df.to_csv(index=False).encode("utf-8-sig"),
+                                   f"match_{img_key[:8]}_cost_carbon.csv", "text/csv")
                 d1, d2 = st.columns(2)
                 d1.download_button("Adaptive reuse table (CSV)", show.to_csv(index=False).encode("utf-8-sig"),
                                    f"match_{img_key[:8]}_adaptive_reuse.csv", "text/csv")

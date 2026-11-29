@@ -14,7 +14,7 @@ MATERIALS = {
     "opening": ("ช่องเปิดโล่ง (Opening)", 0.0, 0.0, 0.0, "—"),
     "glass_clear": ("กระจกใสแผ่นเรียบ (Flat glass)", 2500.0, 10.0, 1.2709, "TGO CFP #507 กระจกแผ่นเรียบ"),
     "glass_igu": ("กระจกฉนวนความร้อน (Insulating glass)", 2500.0, 12.0, 1.7043, "TGO CFP #510 กระจกฉนวนความร้อน"),
-    "rubberwood_panel": ("แผ่นไม้ยางพาราประสาน (Laminated rubberwood)", 650.0, 20.0, 0.2191,
+    "rubberwood_panel": ("แผ่นไม้ยางพาราประสาน (Laminated rubberwood)", 650.0, 16.0, 0.2191,
                          "TGO CFP #274 ไม้ยางพาราประสาน AB"),
     "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, None, "ไม่มีค่าใน TGO CFP list"),
 }
@@ -22,12 +22,38 @@ LABEL_TO_KEY = {v[0]: k for k, v in MATERIALS.items()}
 # what is inside the box today: label, density kg/m3 (None = the wall values), thickness mm
 OLD = {
     "wall": ("ผนังเดิม (ตามค่าผนังด้านล่าง)", None, None),
+    "clay_half": ("อิฐมอญ ก่อครึ่งแผ่น (100 มม.)", 1700.0, 100.0),
+    "clay_full": ("อิฐมอญ ก่อเต็มแผ่น (200 มม.)", 1700.0, 200.0),
+    "concrete_block": ("อิฐบล็อก (70 มม.)", 1400.0, 70.0),
+    "aac_old": ("อิฐมวลเบา (75 มม.)", 600.0, 75.0),
     "timber_board": ("แผ่นไม้ปิดช่องเดิม (25 มม.)", 650.0, 25.0),
     "glass_old": ("กระจกเดิม (6 มม.)", 2500.0, 6.0),
     "open_old": ("ช่องเปิดเดิม (ว่าง)", 0.0, 0.0),
+    "custom": ("อื่นๆ (กรอกความหนา/ความหนาแน่นเอง)", None, None),
 }
 OLD_LABEL_TO_KEY = {v[0]: k for k, v in OLD.items()}
 LIMIT_PCT = 10.0
+SQFT_PER_M2 = 10.7639
+
+# Unit costs per m2, ex-VAT: (material, labour, source). None = no Thai reference price found.
+COST = {
+    "opening": (0.0, 0.0, "ไม่มีวัสดุ (ไม่รวมค่ารื้อ/ทับหลัง)"),
+    "glass_clear": (42.05 * SQFT_PER_M2, 16 * SQFT_PER_M2,
+                    "กระจกใส 10 มม. AGC 42.05 บ./ตร.ฟ. (ราคากระทรวงพาณิชย์ กทม.) · ค่าแรง ว480 ข้อ 2.5.7 16 บ./ตร.ฟ."),
+    "glass_igu": (None, 16 * SQFT_PER_M2, "ยังไม่มีราคาอ้างอิงในบัญชีราคาไทย"),
+    "rubberwood_panel": (1399 / 1.07 / 2.88, 95.0,
+                         "ไม้ยางพาราประสาน 16 มม. 120×240 ซม. HomePro ฿1,399 (ไม่รวม VAT) · ค่าแรง ว480 ข้อ 2.3.2.6 95 บ./ตร.ม."),
+    "aac_block": (45.0 / (0.6 * 0.2), 73.0, "อิฐมวลเบา 20×60×7.5 ซม. ฿45/ก้อน · ค่าแรง ว480 ข้อ 2.3 73 บ./ตร.ม."),
+}
+
+
+def cost_of(key, area_m2, factor_f):
+    """Return (direct cost, ราคากลาง incl. Factor F) or (None, None) when no reference price."""
+    mat, lab, _ = COST.get(key, (None, None, ""))
+    if mat is None:
+        return None, None
+    direct = area_m2 * (mat + lab)
+    return direct, direct * factor_f
 
 
 def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
@@ -40,8 +66,11 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
         area = w_mm * h_mm / 1e6
         label, rho, thk0, ef, src = MATERIALS[r["key"]]
         okey = r.get("old", "wall")
-        olabel, orho, othk = OLD[okey]
-        if orho is None:
+        olabel, orho, othk = OLD.get(okey, OLD["wall"])
+        if okey == "custom":
+            orho, othk = float(r.get("old_rho", wall["rho"])), float(r.get("old_thk", wall["thk_mm"]))
+            olabel = f"อื่นๆ ({othk:g} มม., {orho:g} kg/m³)"
+        elif orho is None:
             orho, othk = wall["rho"], wall["thk_mm"]
         old_kg = area * othk / 1000.0 * orho
         if r["key"] == "keep":
@@ -56,6 +85,7 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
             "น้ำหนักเดิม (กก.)": round(old_kg, 1), "น้ำหนักใหม่ (กก.)": round(new_kg, 1),
             "เปลี่ยน (กก.)": round(new_kg - old_kg, 1),
             "Embodied carbon (kgCO₂e)": None if co2 is None else round(co2, 2), "แหล่งค่าคาร์บอน": src,
+            "_key": r["key"],
             "_changed": r["key"] != "keep", "_opening": r["key"] == "opening",
             "_area": area, "_old_is_wall": okey == "wall", "_old_kg": old_kg,
         })
