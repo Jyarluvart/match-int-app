@@ -85,7 +85,7 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
             "พื้นที่ (ตร.ม.)": round(area, 3), "% ของผนัง": round(100 * area / max(1e-9, wall["area_m2"]), 2),
             "น้ำหนักเดิม (กก.)": round(old_kg, 1), "น้ำหนักใหม่ (กก.)": round(new_kg, 1),
             "เปลี่ยน (กก.)": round(new_kg - old_kg, 1),
-            "Embodied carbon (kgCO₂e)": None if co2 is None else round(co2, 2), "แหล่งค่าคาร์บอน": src,
+            "คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)": None if co2 is None else round(co2, 2), "แหล่งค่า EF": src,
             "_key": r["key"],
             "_changed": r["key"] != "keep", "_opening": r["key"] == "opening",
             "_area": area, "_old_is_wall": okey == "wall", "_old_kg": old_kg,

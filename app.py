@@ -1387,6 +1387,14 @@ with tab_report:
         q2.metric("ค่าแรงงาน", f"฿{boq_full['ค่าแรงงาน (บาท)'].sum():,.2f}")
         q3.metric("ค่างานต้นทุน × Factor F", f"{ff:.4f}")
         q4.metric("ราคากลาง (ปร.5)", f"฿{direct * ff:,.2f}")
+        sel_kg, sel_miss = boq_carbon(boq_full)
+        c1x, c2x = st.columns([1, 3])
+        c1x.metric("คาร์บอนแฝงของวัสดุซ่อม", f"{sel_kg:,.2f} kgCO₂e" if sel_kg > 0 else "— ไม่มีค่า EF",
+                   help="Embodied Carbon from Repair Material Production = ปริมาณวัสดุซ่อม × Emission Factor (EF) "
+                        "จากคาร์บอนฟุตพริ้นท์ผลิตภัณฑ์ อบก. ขอบเขต B2B")
+        c1x.caption("ต่องานซ่อม · ขอบเขต: การผลิตวัสดุ (A1–A3)")
+        if sel_miss:
+            c2x.caption("ยังไม่มีค่า EF ของ อบก. สำหรับ: " + ", ".join(sel_miss) + " — จึงยังไม่นับรวม")
         if (boq_full["หมายเหตุ"] == "สืบราคา").any():
             st.warning("มีรายการที่ยังไม่มีราคากลาง (สืบราคา) — กรอกราคาที่สืบได้ในตารางด้านบน")
         st.download_button("ปร.4 / ปร.5 (CSV)", pd.concat([
@@ -1416,9 +1424,9 @@ with tab_report:
                 "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
                 "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
                 "สถานะราคา": "⚠️ สืบราคา" if missing else "✓ ครบ",
-                "Embodied carbon (kgCO₂e)": (f"{ckg:,.2f}" + (" (นับได้บางส่วน)" if cmiss else "")) if ckg > 0 else "— ไม่มีค่า TGO",
-                "ข้อมูลคาร์บอน": ("✓ ครบ" if not cmiss else "บางส่วน · ไม่มีค่า TGO: " + ", ".join(cmiss)) if ckg > 0
-                                 else "ไม่มีค่า TGO: " + ", ".join(cmiss),
+                "คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)": (f"{ckg:,.2f}" + (" (นับได้บางส่วน)" if cmiss else "")) if ckg > 0 else "— ไม่มีค่า EF",
+                "ข้อมูล EF": ("✓ ครบ" if not cmiss else "บางส่วน · ไม่มีค่า EF: " + ", ".join(cmiss)) if ckg > 0
+                                 else "ไม่มีค่า EF: " + ", ".join(cmiss),
             })
         comp_df = pd.DataFrame(comp)
         st.dataframe(comp_df, hide_index=True, width="stretch",
@@ -1430,7 +1438,8 @@ with tab_report:
         st.download_button("BOQ comparison (CSV)", comp_df.to_csv(index=False).encode("utf-8-sig"),
                            f"{stem}_BOQ_comparison.csv", "text/csv")
         st.caption("ประมาณราคาเบื้องต้นสำหรับวางแผน ยังไม่รวมค่าสกัด/รื้อส่วนเสียหาย ค่านั่งร้าน และค่าขนส่ง · Preliminary estimate only.")
-        st.caption("Embodied carbon A1–A3 = คาร์บอนฟุตพริ้นท์ผลิตภัณฑ์ อบก. ขอบเขต B2B (cradle-to-gate) ที่ใบรับรองยังไม่หมดอายุ: "
+        st.caption("คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e ต่องานซ่อม) · ขอบเขต: การผลิตวัสดุ (A1–A3) = ปริมาณวัสดุ × EF · "
+                   "EF จากคาร์บอนฟุตพริ้นท์ผลิตภัณฑ์ อบก. ขอบเขต B2B (cradle-to-gate) ที่ใบรับรองยังไม่หมดอายุ: "
                    + " · ".join(v[1] for v in TGO_CF.values())
                    + " · อิฐมอญ ปูนขาว และปูนก่ออิฐมวลเบา ยังไม่พบค่า B2B ใน อบก. จึงไม่นับรวม")
 
@@ -1532,7 +1541,7 @@ with tab_adapt:
     st.markdown('<div class="mx-phase ph3"><span class="pill">3 PLAN</span><span class="hint">วาดกรอบเพื่อเปลี่ยนบางส่วนของผนัง — กฎหมายและคาร์บอน</span></div>', unsafe_allow_html=True)
     st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
     st.caption("วาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
-               "และ embodied carbon (ค่าจาก TGO) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
+               "และคาร์บอนแฝงของวัสดุ (EF จาก อบก.) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
     if not ready or preview is None:
         st.info(NEED_TAPS)
     else:
@@ -1641,15 +1650,16 @@ with tab_adapt:
                         r["thk"] = float(e["ความหนา (มม.)"] or 0.0)
                 rows = adaptive.region_rows(regions, mm_xy, wall)
                 status, clause, note, d_pct, area_pct = adaptive.verdict(rows, wall, structural)
-                co2 = [r["Embodied carbon (kgCO₂e)"] for r in rows if r["_changed"]]
+                co2 = [r["คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)"] for r in rows if r["_changed"]]
                 m1, m2, m3, m4 = st.columns(4)
                 m1.metric("พื้นที่ที่เปลี่ยน (% ของผนัง)", f"{area_pct:.2f}%")
                 m2.metric("น้ำหนักผนัง", ("ลดลง " if d_pct < 0 else "เพิ่มขึ้น ") + f"{abs(d_pct):.2f}%",
                           help="เทียบกับน้ำหนักผนังทั้งแผงเดิม · เกณฑ์ข้อ 1(2)–(3): เพิ่มขึ้นได้ไม่เกิน 10%")
                 known = [c for c in co2 if c is not None]
                 co2_txt = "ไม่มีค่าใน TGO" if co2 and not known else f"{sum(known):,.1f} kgCO₂e" + (" *" if None in co2 else "")
-                m3.metric("Embodied carbon วัสดุใหม่", co2_txt,
-                          help="A1–A3 จาก TGO CFP list ไม่รวมกรอบ/อุปกรณ์ยึด" + (" · บางวัสดุไม่มีค่า" if None in co2 else ""))
+                m3.metric("คาร์บอนแฝงของวัสดุใหม่", co2_txt,
+                          help="ขอบเขต: การผลิตวัสดุ (A1–A3) · ปริมาณวัสดุ × EF (อบก.) · ไม่รวมกรอบ/อุปกรณ์ยึด" + (" · บางวัสดุไม่มีค่า EF" if None in co2 else ""))
+                m3.caption("ขอบเขต: การผลิตวัสดุ")
                 m4.metric("ข้อกฎหมาย", clause)
                 (st.success if status == "ok" else st.warning)(note)
                 if any(r["_opening"] for r in rows) and not structural:
@@ -1675,11 +1685,11 @@ with tab_adapt:
                     area_b = arows[bi]["_area"]
                     direct, mid = adaptive.cost_of(k, area_b, 1.0)
                     ff = factor_f(direct) if direct else 1.3073
-                    co2b = arows[bi]["Embodied carbon (kgCO₂e)"]
+                    co2b = arows[bi]["คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)"]
                     cmp_rows.append({
                         "วัสดุ": lab, "ความหนา (มม.)": adaptive.MATERIALS[k][2],
                         "ราคากลาง (บาท)": None if direct is None else round(direct * ff, 2),
-                        "Embodied carbon (kgCO₂e)": co2b,
+                        "คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)": co2b,
                         "น้ำหนักผนัง": ("ลดลง " if dp < 0 else "เพิ่มขึ้น ") + f"{abs(dp):.2f}%",
                         "เกณฑ์ ≤ +10%": "✓" if (dp <= adaptive.LIMIT_PCT and not structural) else "⚠️",
                         "แหล่งราคา": adaptive.COST.get(k, (None, None, ""))[2],
@@ -1689,7 +1699,7 @@ with tab_adapt:
                 cmp_df["ราคากลาง (บาท)"] = cmp_df["ราคากลาง (บาท)"].map(lambda v: f"฿{v:,.2f}" if isinstance(v, (int, float)) else v)
                 st.dataframe(cmp_df, hide_index=True, width="stretch")
                 st.caption("ราคากลาง = (ค่าวัสดุ + ค่าแรง) × Factor F (ไม่รวมกรอบ/วงกบ อุปกรณ์ยึด ค่ารื้อ และทับหลัง) · "
-                           "ช่องว่าง = ยังไม่มีราคาหรือค่าคาร์บอนอ้างอิงของไทย · ค่าคาร์บอน A1–A3 จาก TGO CFP")
+                           "ช่องว่าง = ยังไม่มีราคาหรือค่า EF อ้างอิงของไทย · คาร์บอนแฝงของวัสดุ ขอบเขต: การผลิตวัสดุ (A1–A3)")
                 st.download_button("Cost + carbon comparison (CSV)", cmp_df.to_csv(index=False).encode("utf-8-sig"),
                                    f"match_{img_key[:8]}_cost_carbon.csv", "text/csv")
                 d1, d2 = st.columns(2)
