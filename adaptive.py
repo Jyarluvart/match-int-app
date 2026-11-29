@@ -14,8 +14,10 @@ MATERIALS = {
     "opening": ("ช่องเปิดโล่ง (Opening)", 0.0, 0.0, 0.0, "—"),
     "glass_clear": ("กระจกใสแผ่นเรียบ (Flat glass)", 2500.0, 10.0, 1.2709, "TGO EF (CFP) #507 กระจกแผ่นเรียบ · Thai LCI"),
     "glass_igu": ("กระจกฉนวนความร้อน (Insulating glass)", 2500.0, 12.0, 1.7043, "TGO EF (CFP) #510 กระจกฉนวนความร้อน · Thai LCI"),
-    "rubberwood_panel": ("แผ่นไม้ยางพาราประสาน (Laminated rubberwood)", 650.0, 16.0, 0.2191,
+    "rubberwood_panel": ("แผ่นไม้ยางพาราประสาน (ใช้ภายในเท่านั้น)", 650.0, 16.0, 0.2191,
                          "TGO EF (CFP) #274 ไม้ยางพาราประสาน AB · Thai LCI"),
+    "fibre_cement_siding": ("ไม้ฝาไฟเบอร์ซีเมนต์ (ภายนอกได้)", 1500.0, 8.0, None,
+                            "ยังไม่มีค่า EF จาก อบก. · ความหนาแน่นจากไม้ฝา DURAONE 20×400×0.8 ซม. หนัก 9.7 กก. (HomePro) ≈ 1,500 kg/m³"),
     "aac_block": ("อิฐมวลเบา (AAC block)", 600.0, 75.0, 190.0 / 600.0,
                   "TGO CFP FY25-244-03-1946 อิฐมวลเบาคิวคอน G2 190 kgCO₂e/ลบ.ม. (B2B)"),
 }
@@ -44,6 +46,7 @@ COST = {
     "glass_igu": (None, 16 * SQFT_PER_M2, "ยังไม่มีราคาอ้างอิงในบัญชีราคาไทย"),
     "rubberwood_panel": (1399 / 1.07 / 2.88, 95.0,
                          "ไม้ยางพาราประสาน 16 มม. 120×240 ซม. HomePro ฿1,399 (ไม่รวม VAT) · ค่าแรง ว480 ข้อ 2.3.2.6 95 บ./ตร.ม."),
+    "fibre_cement_siding": (None, None, "ยังไม่มีราคาอ้างอิงในบัญชีราคาไทย (ใส่ราคาที่สืบได้เอง)"),
     "aac_block": (45.0 / (0.6 * 0.2), 73.0, "อิฐมวลเบา 20×60×7.5 ซม. ฿45/ก้อน · ค่าแรง ว480 ข้อ 2.3 73 บ./ตร.ม."),
 }
 
@@ -64,7 +67,7 @@ def region_rows(regions, mm_per_px_xy, wall, defaults_thk=None):
     for i, r in enumerate(regions, 1):
         w_mm = abs(r["x1"] - r["x0"]) * mx
         h_mm = abs(r["y1"] - r["y0"]) * my
-        area = w_mm * h_mm / 1e6
+        area = w_mm * h_mm / 1e6 * float(r.get("fill", 1.0))   # fill < 1 when the box came from a SAM mask
         label, rho, thk0, ef, src = MATERIALS[r["key"]]
         okey = r.get("old", "wall")
         olabel, orho, othk = OLD.get(okey, OLD["wall"])
@@ -122,6 +125,7 @@ COLOR = {
     "glass_igu": (118, 170, 205),
     "rubberwood_panel": (192, 140, 88),
     "aac_block": (222, 219, 211),
+    "fibre_cement_siding": (150, 112, 84),
     "opening": (40, 40, 42),
 }
 
@@ -136,11 +140,18 @@ def render(img_rgb, regions, alpha=0.55):
         x1, y1 = min(out.shape[1], x1), min(out.shape[0], y1)
         if x1 - x0 < 3 or y1 - y0 < 3 or r["key"] not in COLOR:
             continue
-        roi = out[y0:y1, x0:x1].astype(np.float32)
         col = np.array(COLOR[r["key"]], np.float32)
-        out[y0:y1, x0:x1] = np.clip((1 - alpha) * roi + alpha * col, 0, 255).astype(np.uint8)
         edge = tuple(int(c * 0.75) for c in COLOR[r["key"]])
-        cv2.rectangle(out, (x0, y0), (x1 - 1, y1 - 1), edge, max(1, out.shape[1] // 600), cv2.LINE_AA)
+        m = r.get("mask")
+        if m is not None and m.shape[:2] == out.shape[:2]:
+            mk = m > 0
+            out[mk] = np.clip((1 - alpha) * out[mk].astype(np.float32) + alpha * col, 0, 255).astype(np.uint8)
+            cnts, _ = cv2.findContours(mk.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+            cv2.drawContours(out, cnts, -1, edge, max(1, out.shape[1] // 600), cv2.LINE_AA)
+        else:
+            roi = out[y0:y1, x0:x1].astype(np.float32)
+            out[y0:y1, x0:x1] = np.clip((1 - alpha) * roi + alpha * col, 0, 255).astype(np.uint8)
+            cv2.rectangle(out, (x0, y0), (x1 - 1, y1 - 1), edge, max(1, out.shape[1] // 600), cv2.LINE_AA)
         fs = max(0.5, out.shape[1] / 1600)
         txt = (255, 255, 255)
         cv2.putText(out, f"R{i}", (x0 + 8, y0 + int(28 * fs) + 4), cv2.FONT_HERSHEY_SIMPLEX, fs, txt, 2, cv2.LINE_AA)

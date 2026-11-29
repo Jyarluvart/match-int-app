@@ -1509,7 +1509,7 @@ with tab_report:
                 "ค่าแรงงาน": round(float(bd["ค่าแรงงาน (บาท)"].sum()), 2), "ค่างานต้นทุน": round(d, 2),
                 "Factor F": round(f, 4), "ราคากลาง": round(d * f, 2),
                 "สถานะราคา": "⚠️ สืบราคา" if missing else "✓ ครบ",
-                "คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)": (f"{ckg:,.2f}" + (" (นับได้บางส่วน)" if cmiss else "")) if ckg > 0 else "— ไม่มีค่า EF",
+                "คาร์บอนแฝงของวัสดุซ่อม (kgCO₂e)": (f"{ckg:,.2f}" + (" (นับเฉพาะส่วนที่มี EF)" if cmiss else "")) if ckg > 0 else "— ไม่มีค่า EF",
                 "ข้อมูล EF": ("✓ ครบ" if not cmiss else "บางส่วน · ไม่มีค่า EF: " + ", ".join(cmiss)) if ckg > 0
                                  else "ไม่มีค่า EF: " + ", ".join(cmiss),
             })
@@ -1625,7 +1625,7 @@ with tab_ar:
 with tab_adapt:
     st.markdown('<div class="mx-phase ph3"><span class="pill">3 PLAN</span><span class="hint">วาดกรอบเพื่อเปลี่ยนบางส่วนของผนัง — กฎหมายและคาร์บอน</span></div>', unsafe_allow_html=True)
     st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
-    st.caption("วาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
+    st.caption("แตะให้ AI (SAM) หาขอบเขต หรือวาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
                "และคาร์บอนแฝงของวัสดุ (EF จาก อบก.) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
     if not ready or preview is None:
         st.info(NEED_TAPS)
@@ -1686,9 +1686,27 @@ with tab_adapt:
                 f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:.82rem;color:#4b5158">'
                 f'<span style="width:14px;height:14px;border-radius:3px;background:rgb{adaptive.COLOR[k]}"></span>{adaptive.MATERIALS[k][0]}</span>'
                 for k in adaptive.COLOR), unsafe_allow_html=True)
+            use_sam = st.radio("วิธีเลือกพื้นที่", ["🪄 แตะ 1 ครั้ง ให้ AI (SAM) หาขอบเขต", "▭ วาดกรอบเอง (แตะ 2 มุม)"],
+                               horizontal=True, key="adapt_mode").startswith("🪄")
+            if use_sam:
+                st.session_state.pop(pk, None)
             p0 = st.session_state.get(pk)
-            st.markdown("**แตะมุมที่ 1** แล้ว **แตะมุมที่ 2** ของพื้นที่ที่ต้องการเปลี่ยน" if p0 is None
-                        else "🟡 **แตะมุมตรงข้าม** เพื่อปิดกรอบ")
+            if use_sam:
+                st.markdown("🪄 **แตะกลางส่วนที่ต้องการเปลี่ยน** (เช่น แผ่นไม้ปิดช่อง) — AI หาขอบเขตให้ · "
+                            "ถ้าไม่ตรง กด ↻ หรือเปลี่ยนไปวาดกรอบเอง")
+                last = regions[-1] if regions else None
+                if last is not None and last.get("sam_opts") and st.button("↻ เปลี่ยนขอบเขต AI (กรอบล่าสุด)"):
+                    last["sam_i"] = (last.get("sam_i", 0) + 1) % len(last["sam_opts"])
+                    m_ = last["sam_opts"][last["sam_i"]]
+                    ys_, xs_ = np.where(m_ > 0)
+                    last.update({"x0": float(xs_.min()), "y0": float(ys_.min()), "x1": float(xs_.max() + 1), "y1": float(ys_.max() + 1),
+                                 "fill": float((m_ > 0).sum()) / max(1.0, float((xs_.max() + 1 - xs_.min()) * (ys_.max() + 1 - ys_.min()))),
+                                 "mask": m_})
+                    st.session_state[vk] += 1
+                    st.rerun()
+            else:
+                st.markdown("**แตะมุมที่ 1** แล้ว **แตะมุมที่ 2** ของพื้นที่ที่ต้องการเปลี่ยน" if p0 is None
+                            else "🟡 **แตะมุมตรงข้าม** เพื่อปิดกรอบ")
             view = adaptive.render(img, regions)
             if p0 is not None:
                 cv2.circle(view, (int(p0[0]), int(p0[1])), max(6, img.shape[1] // 120), (255, 196, 0), -1)
@@ -1698,7 +1716,22 @@ with tab_adapt:
                 sx = img.shape[1] / float(clk.get("width") or img.shape[1])
                 sy = img.shape[0] / float(clk.get("height") or img.shape[0])
                 pt = (float(clk["x"]) * sx, float(clk["y"]) * sy)
-                if p0 is None:
+                if use_sam:
+                    ms, sc = predict_masks(emb, [pt])
+                    cand = [i for i in sorted(range(len(ms)), key=lambda i: -sc[i]) if 0.002 <= float((ms[i] > 0).mean()) <= 0.6]
+                    opts = [ms[i] for i in cand] or [ms[int(np.argmax(sc))]]
+                    m_ = opts[0]
+                    ys_, xs_ = np.where(m_ > 0)
+                    if len(xs_):
+                        key = adaptive.LABEL_TO_KEY[next_label]
+                        bw_, bh_ = float(xs_.max() + 1 - xs_.min()), float(ys_.max() + 1 - ys_.min())
+                        regions.append({"x0": float(xs_.min()), "y0": float(ys_.min()), "x1": float(xs_.max() + 1), "y1": float(ys_.max() + 1),
+                                        "fill": float((m_ > 0).sum()) / max(1.0, bw_ * bh_), "mask": m_, "sam_opts": opts, "sam_i": 0,
+                                        "key": key, "thk": adaptive.MATERIALS[key][2],
+                                        "old": adaptive.OLD_LABEL_TO_KEY.get(st.session_state.get("adapt_old"), "wall"),
+                                        "old_thk": float(st.session_state.get("adapt_old_thk", 100.0)),
+                                        "old_rho": float(st.session_state.get("adapt_old_rho", 1700.0))})
+                elif p0 is None:
                     st.session_state[pk] = pt
                 else:
                     key = adaptive.LABEL_TO_KEY[next_label]
