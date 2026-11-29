@@ -37,7 +37,8 @@ from sam2.build_sam import build_sam2  # noqa: E402
 from sam2.sam2_image_predictor import SAM2ImagePredictor  # noqa: E402
 from streamlit_image_coordinates import streamlit_image_coordinates  # noqa: E402
 
-import match_core as core  # noqa: E402
+import match_core as core
+import export_cad  # noqa: E402
 
 torch.set_num_threads(max(1, min(4, os.cpu_count() or 2)))
 
@@ -1161,6 +1162,22 @@ with tab_report:
         e4.download_button("Module schedule (CSV)", schedule.to_csv(index=False).encode("utf-8-sig"), f"{stem}_{row['material_key']}_module_schedule.csv", "text/csv")
         e5.download_button("Material ranking (CSV)", ranking.to_csv(index=False).encode("utf-8-sig"), f"{stem}_material_ranking.csv", "text/csv")
         st.caption("Ranking is a design aid, not an approval decision.")
+
+        st.markdown("#### CAD / BIM export")
+        mm_xy = (REF_W_MM / max(1e-6, float(s["brick_width_px"])), REF_H_MM / max(1e-6, float(s["brick_height_px"])))
+        h_img = damage_mask.shape[0]
+        ys_, xs_ = np.where(brick_mask > 0)
+        ref_box = (int(xs_.min()), int(ys_.min()), int(xs_.max()), int(ys_.max())) if len(xs_) else None
+        c1, c2, c3 = st.columns([1, 1, 1])
+        depth_mm = c3.number_input("Wall unit depth (mm)", 20, 400, 100, 10, help="Extrusion depth of each repair unit in the IFC model")
+        c1.download_button("CAD drawing (DXF)", export_cad.to_dxf(grid, damage_mask, mm_xy, h_img, row["label"], ref_box),
+                           f"{stem}_repair_plan.dxf", "application/dxf",
+                           help="AutoCAD / Rhino. Layers: damage outline, repair bricks with IDs, reference brick. Units: mm.")
+        c2.download_button("BIM model (IFC)", export_cad.to_ifc(grid, mm_xy, h_img, float(depth_mm), row["label"]),
+                           f"{stem}_repair_plan.ifc", "application/x-step",
+                           help="IFC4 — opens in Revit (Insert → Link IFC / Open IFC), ArchiCAD and BIM viewers.")
+        st.caption("DXF: elevation drawing in mm. IFC: each repair unit as a BIM object with ID, size, material and overlap ratio "
+                   "(Revit imports IFC; native .rvt is not an open format).")
 
         st.markdown("### BOQ ประมาณราคากลาง (แบบ ปร.4 / ปร.5)")
         st.caption(PRICE_NOTE + " · Factor F: กรมบัญชีกลาง ว481 (ล่วงหน้า 0%, ประกันผลงาน 0%, ดอกเบี้ย 6%, VAT 7%)")
