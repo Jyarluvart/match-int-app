@@ -162,6 +162,28 @@ def predict_masks(emb, points):
     return [((m > 0).astype(np.uint8) * 255) for m in masks], [float(s) for s in scores]
 
 
+def predict_brick(emb, pt, img_shape):
+    """Point prompt plus point+box prompts at a few brick-sized scales, so a far-away wall with
+    tiny bricks still yields a one-brick mask instead of a whole course or wall band."""
+    masks, scores = predict_masks(emb, [pt])
+    predictor = predictor_from_embedding(emb)
+    H, W = img_shape[:2]
+    ratio = REF_W_MM / REF_H_MM
+    for frac in (0.03, 0.05, 0.08, 0.12):
+        bw = W * frac
+        bh = bw / ratio
+        box = np.array([pt[0] - bw / 2, pt[1] - bh / 2, pt[0] + bw / 2, pt[1] + bh / 2], dtype=np.float32)
+        try:
+            with torch.inference_mode():
+                m, sc, _ = predictor.predict(point_coords=np.array([pt], np.float32), point_labels=np.ones(1, np.int32),
+                                             box=box, multimask_output=False)
+            masks.append((m[0] > 0).astype(np.uint8) * 255)
+            scores.append(float(sc[0]))
+        except Exception:
+            pass
+    return masks, scores
+
+
 def bbox_of(mask):
     ys, xs = np.where(mask > 0)
     if len(xs) == 0:
@@ -192,14 +214,19 @@ def order_brick(masks, scores):
     best = max(scores)
     target = REF_W_MM / REF_H_MM
 
+    total = float(masks[0].size)
+
     def cost(i):
         box = bbox_of(masks[i])
         if box is None:
             return 1e9
         w, h = box[2] - box[0] + 1, box[3] - box[1] + 1
         ratio_err = abs(np.log(max(w, 1) / max(h, 1) / target))
-        penalty = 0.0 if scores[i] >= 0.75 * best else 2.0
-        return ratio_err + penalty
+        penalty = 0.0 if scores[i] >= 0.6 * best else 2.0
+        area = float((masks[i] > 0).sum()) / total
+        fill = float((masks[i] > 0).sum()) / float(w * h)  # one brick fills its box; a course band or wall does not
+        size_pen = 3.0 if area > 0.03 else 0.0
+        return ratio_err + penalty + size_pen + (1.0 - min(1.0, fill))
 
     return sorted(range(len(masks)), key=cost)
 
@@ -1001,7 +1028,7 @@ with tab_segment:
             damage_mask = opts[st.session_state["damage_choice"] % len(opts)]
         if st.session_state["brick_pts"]:
             if "brick_opts" not in st.session_state:
-                ms, sc = predict_masks(emb, st.session_state["brick_pts"][-1:])
+                ms, sc = predict_brick(emb, st.session_state["brick_pts"][-1], img.shape)
                 st.session_state["brick_opts"] = [ms[i] for i in order_brick(ms, sc)]
             opts = st.session_state["brick_opts"]
             brick_mask = opts[st.session_state["brick_choice"] % len(opts)]
@@ -1032,6 +1059,9 @@ with tab_segment:
             reset_taps()
             st.rerun()
         st.caption("แตะจุดเสียหายเพิ่มได้หลายจุดเพื่อขยายพื้นที่สีแดง · Tap more damage points to grow the red area.")
+        if brick_mask is not None and float((brick_mask > 0).mean()) > 0.03:
+            st.warning("สีน้ำเงินใหญ่กว่าอิฐ 1 ก้อน — กด ↻ เปลี่ยนรูปทรงน้ำเงิน หรือแตะกลางก้อนอิฐที่เห็นชัด "
+                       "(ขนาดอิฐนี้ใช้คำนวณสเกลทั้งหมด) · The blue mask looks larger than one brick.")
         if damage_mask is not None and brick_mask is not None:
             st.markdown('<div class="match-next">พร้อมแล้ว ➜ แท็บ <b>03 Estimate</b> และ <b>04 Compare</b> · Ready: open 03 Estimate and 04 Compare.</div>', unsafe_allow_html=True)
 
