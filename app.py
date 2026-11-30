@@ -1033,7 +1033,7 @@ st.markdown(
         <div class="mx-sub"><b>Intelligent Material Compatibility and Repair Planning Platform.</b>
         จากภาพถ่ายผนังหนึ่งภาพ สู่แผนซ่อมที่วัดได้ — ตรวจความเสียหาย นับอิฐที่ขาด เทียบวัสดุ ประมาณราคา และดูผลบนผนังจริงด้วย AR</div>
         <div class="mx-chips">
-            <span class="mx-chip">📷 Phone photo</span><span class="mx-chip">🧠 SAM 2.1 segmentation</span>
+            <span class="mx-chip">📷 Phone photo</span><span class="mx-chip">🧠 AI image segmentation</span>
             <span class="mx-chip">🧱 Brick &amp; tile walls</span><span class="mx-chip">💰 Thai BOQ (ปร.4/ปร.5)</span>
             <span class="mx-chip">⚖️ กฎกระทรวงฉบับที่ 11</span><span class="mx-chip">🌱 TGO carbon</span>
             <span class="mx-chip">📐 DXF / IFC</span><span class="mx-chip">📱 AR on site</span>
@@ -1625,7 +1625,7 @@ with tab_ar:
 with tab_adapt:
     st.markdown('<div class="mx-phase ph3"><span class="pill">3 PLAN</span><span class="hint">วาดกรอบเพื่อเปลี่ยนบางส่วนของผนัง — กฎหมายและคาร์บอน</span></div>', unsafe_allow_html=True)
     st.subheader("Adaptive reuse · เปลี่ยนบางส่วนของผนังเป็นวัสดุอื่น")
-    st.caption("แตะให้ AI (SAM) หาขอบเขต หรือวาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
+    st.caption("แตะให้ AI หาขอบเขต หรือวาดกรอบบนผนัง (แตะ 2 มุม) แล้วเลือกวัสดุ เช่น กระจก หรือไม้ — ดูสัดส่วน น้ำหนัก กฎกระทรวงฉบับที่ 11 "
                "และคาร์บอนแฝงของวัสดุ (EF จาก อบก.) · เครื่องมือคัดกรองเบื้องต้น ไม่ใช่การรับรองทางกฎหมายหรือวิศวกรรม")
     if not ready or preview is None:
         st.info(NEED_TAPS)
@@ -1686,7 +1686,7 @@ with tab_adapt:
                 f'<span style="display:inline-flex;align-items:center;gap:6px;margin-right:14px;font-size:.82rem;color:#4b5158">'
                 f'<span style="width:14px;height:14px;border-radius:3px;background:rgb{adaptive.COLOR[k]}"></span>{adaptive.MATERIALS[k][0]}</span>'
                 for k in adaptive.COLOR), unsafe_allow_html=True)
-            use_sam = st.radio("วิธีเลือกพื้นที่", ["🪄 แตะ 1 ครั้ง ให้ AI (SAM) หาขอบเขต", "▭ วาดกรอบเอง (แตะ 2 มุม)"],
+            use_sam = st.radio("วิธีเลือกพื้นที่", ["🪄 แตะ 1 ครั้ง ให้ AI หาขอบเขต", "▭ วาดกรอบเอง (แตะ 2 มุม)"],
                                horizontal=True, key="adapt_mode").startswith("🪄")
             if use_sam:
                 st.session_state.pop(pk, None)
