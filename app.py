@@ -1575,7 +1575,7 @@ with tab_report:
                 status, clause, note, dpct = law_check.screen(key, WALL_TYPE, structural, float(rho.get(key, 1800)), float(rho_old),
                                                               law_area, float(wall_area))
                 law_rows.append({"อันดับ": int(r["rank"]), "วัสดุ": r["label"], "น้ำหนักเปลี่ยน %": round(dpct, 2),
-                                 "ข้อกฎหมาย": clause, "ผล": "✓ ไม่ถือเป็นการดัดแปลง" if status == "ok" else "⚠️ ต้องขออนุญาต",
+                                 "ข้อกฎหมาย": clause, "ผล": "✓ ผ่านการคัดกรองเบื้องต้น" if status == "ok" else "⚠️ ต้องขออนุญาต",
                                  "หมายเหตุ": note})
             law_df = pd.DataFrame(law_rows)
             sel = law_df[law_df["วัสดุ"] == row["label"]]
